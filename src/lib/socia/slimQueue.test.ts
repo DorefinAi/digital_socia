@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { QueueItem, QueueResponse } from "./types";
-import { mergeQueueHead, queuePath, type QueueDay } from "./queueDay";
+import { COUNTS_PATH, facetsPath, mergeQueueHead, queuePath, storySearchPath, type QueueDay } from "./queueDay";
 
 const cap = { used: 0, limit: 800 } as unknown as QueueResponse["cap"];
 const story = (id: string) => ({ id }) as unknown as QueueItem;
@@ -25,7 +25,7 @@ test("fields=list goes on the query only when asked for", () => {
 
 test("unset filters are left out", () => {
   const p = params(queuePath("inbox", 100, { district: "", big: undefined, needsCheck: false }));
-  assert.deepEqual([...p.keys()].sort(), ["limit", "needsCheck", "view"]);
+  assert.deepEqual([...p.keys()].sort(), ["hidePlain", "limit", "needsCheck", "view"]);
 });
 
 test("a 50-row head joins the held day: new stories on top, the rest kept in order", () => {
@@ -53,4 +53,20 @@ test("a day of 50 or fewer: the head is the whole day", () => {
   assert.ok(merged);
   assert.deepEqual(ids(merged), range(0, 40));
   assert.equal(merged.truncated, false);
+});
+
+test("every request for the desk's stories leaves out the plain Breaking files (owner, 29 Nov 2026)", () => {
+  // Every queue view, a whole day, a slim head page, a later page: hidePlain=true each time
+  for (const view of ["inbox", "posted", "rejected", "sending", "failed"] as const) {
+    assert.equal(params(queuePath(view, 200)).get("hidePlain"), "true", view);
+    assert.equal(params(queuePath(view, 200, { day: "2026-11-29", days: 2 }, "t|s9", "list")).get("hidePlain"), "true", view);
+  }
+  // The counts beside the lists, and the story search
+  assert.equal(facetsPath("inbox"), "/x/queue/facets?view=inbox&hidePlain=true");
+  assert.equal(facetsPath("posted"), "/x/queue/facets?view=posted&hidePlain=true");
+  assert.equal(COUNTS_PATH, "/x/counts?hidePlain=true");
+  const search = params(storySearchPath("मंडी & जयपुर", 20));
+  assert.deepEqual(Object.fromEntries(search), { q: "मंडी & जयपुर", limit: "20", hidePlain: "true" });
+  // BIG is never asked for: Web Scraper and Samvadia stories (no file tags) stay on the desk
+  assert.equal(params(queuePath("inbox", 200)).has("big"), false);
 });

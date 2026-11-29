@@ -3,7 +3,7 @@
 //   node --import ./src/components/Newsroom/BreakingDesk/video/timeline/__checks__/resolve-ts.mjs --test src/components/Newsroom/BreakingDesk/deskRules.test.ts
 import { describe, it, test } from "node:test";
 import assert from "node:assert/strict";
-import { afterPostOrder, storiesAbove, storyJustAbove, tabTarget, pattiNumber, adjacentStory, advanceCandidates, afterPost, ftpCopyText, sameTab, ageTone, counterTone, dayChipLabel, dayKey, dayPriorityCounts, freeForAdvance, isDayKey, istDay, steppedTextSize, storyAfterPosted, textSizePreset, workableOrder, postedDayQuery } from "./deskRules";
+import { afterPostOrder, storiesAbove, storyJustAbove, tabTarget, pattiNumber, adjacentStory, advanceCandidates, afterPost, ftpCopyText, sameTab, ageTone, counterTone, dayChipLabel, dayKey, dayPriorityCounts, freeForAdvance, isDayKey, istDay, steppedTextSize, storyAfterPosted, textSizePreset, workableOrder, postedDayQuery, FEED_TAGS, isJnsStory } from "./deskRules";
 
 const now = Date.parse("2026-11-11T07:13:00Z");
 const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -331,4 +331,18 @@ test("Posted follows the picked day: today as before, an earlier day with the po
   assert.deepEqual(postedDayQuery<{ day?: string; days?: number; district?: string }>({ district: "Jaipur" }, "2026-11-24"), { district: "Jaipur" });
   // Across a month end
   assert.deepEqual(postedDayQuery({ day: "2026-11-30" }, "2026-12-01"), { day: "2026-11-30", days: 2 });
+});
+
+test("the FTP feed has the BIG Breaking tab only: the red Breaking tab is gone (owner, 29 Nov 2026)", () => {
+  assert.deepEqual([...FEED_TAGS], ["big_breaking"]);
+});
+
+test("a JNS story is one whose file name carries JNS (the feed's watermark)", () => {
+  assert.equal(isJnsStory({ other: ["JNS"] }), true);
+  assert.equal(isJnsStory({ other: ["KARARI", "JNS"] }), true);
+  assert.equal(isJnsStory({ other: [] }), false);
+  assert.equal(isJnsStory({ other: ["NWS"] }), false);
+  assert.equal(isJnsStory({}), false);
+  assert.equal(isJnsStory(null), false);
+  assert.equal(isJnsStory(undefined), false);
 });

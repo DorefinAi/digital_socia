@@ -131,6 +131,12 @@ export const postedTint = (mode: "light" | "dark", boost = 1) => {
   return `linear-gradient(90deg, rgba(46, 160, 90, ${Math.min(1, from * boost)}) 0%, rgba(46, 160, 90, ${Math.min(1, to * boost)}) 100%)`;
 };
 
+/** A JNS story's row in the FTP feed (owner, 29 Nov 2026): the same fade in purple, in place of its BIG Breaking yellow */
+export const jnsTint = (mode: "light" | "dark", boost = 1) => {
+  const [from, to] = mode === "light" ? [0.2, 0.05] : [0.34, 0.07];
+  return `linear-gradient(90deg, rgba(142, 68, 173, ${Math.min(1, from * boost)}) 0%, rgba(142, 68, 173, ${Math.min(1, to * boost)}) 100%)`;
+};
+
 /** The toast after a reject, which points to the Rejected news page. */
 const REJECTED_NOTICE_END = "Find it in News - Desk Rejected.";
 export const rejectedNotice = (headline: string) => `Rejected "${headline}". ${REJECTED_NOTICE_END}`;

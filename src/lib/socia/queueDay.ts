@@ -29,8 +29,20 @@ export function queuePath(view: QueueView, limit: number, query?: QueueQuery, be
   if (query?.day) params.set("day", query.day);
   if (query?.days) params.set("days", String(query.days));
   if (fields) params.set("fields", fields);
+  params.set("hidePlain", "true");
   return `/x/queue?${params}`;
 }
+
+/**
+ * The desk shows BIG Breaking only (owner, 29 Nov 2026): the red Breaking tab and every story in it are gone. Every
+ * request for the desk's stories (the queue's views, their counts and the story search) asks the server to leave out
+ * the plain Breaking files (`hidePlain=true`), so the lists, the counts, Prev/Next and the story after posting agree.
+ * Built here, in the one place each request's address is made, so no list can miss it. The plain files still come
+ * in; Web Scraper and Samvadia stories stay. publishedToday (the X volume) still counts every post.
+ */
+export const facetsPath = (view: "inbox" | "posted") => `/x/queue/facets?${new URLSearchParams({ view, hidePlain: "true" })}`;
+export const COUNTS_PATH = "/x/counts?hidePlain=true";
+export const storySearchPath = (q: string, limit: number) => `/search/stories?${new URLSearchParams({ q, limit: String(limit), hidePlain: "true" })}`;
 
 /** One page: newest first, or older than `before` (a nextCursor) */
 export type QueuePageReader = (before: string | undefined, signal?: AbortSignal) => Promise<QueueResponse>;

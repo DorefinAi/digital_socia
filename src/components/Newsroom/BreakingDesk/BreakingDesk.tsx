@@ -630,7 +630,9 @@ export default function BreakingDesk({ platform }: { platform: SocialPlatform })
         // Today's stories (IST) from the facets; the whole view on an older server, the loaded page as a last fallback
         { label: "To post", value: toPost, tone: "text.secondary" },
         { label: "Needs check", value: needsCheckN, tone: needsCheckN > 0 ? "warning.main" : "text.primary" },
-        pastDay ? { label: `Posted, ${dayChipLabel(day)}`, value: postedNews.length, tone: "success.main" } : { label: "Posted today", value: publishedToday, tone: "success.main" },
+        // Today's posted stories as the Posted list counts them (no plain Breaking files, queueDay hidePlain); the X
+        // volume (publishedToday) still counts every post
+        pastDay ? { label: `Posted, ${dayChipLabel(day)}`, value: postedNews.length, tone: "success.main" } : { label: "Posted today", value: facetsPosted?.total ?? publishedToday, tone: "success.main" },
       ]
     : [
         { label: "To post", value: queue.length, tone: "text.secondary" },
