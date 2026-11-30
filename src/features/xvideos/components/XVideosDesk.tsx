@@ -162,6 +162,15 @@ function Desk() {
     { label: viewingToday ? "Posted today" : `Posted on ${shownDayText}`, value: postedShown, tone: "success.main" },
   ];
 
+  // No reject on top of an action still on its way (the list's button and its R key)
+  const acted = state.acted;
+  const askReject = useCallback(
+    (clip: XvClip) => {
+      if (!acted?.[clip.id]?.pending) setRejecting(clip);
+    },
+    [acted],
+  );
+
   const openClip = useCallback(
     (clip: XvClip) => {
       lastOpened.current = clip.id;
@@ -202,7 +211,7 @@ function Desk() {
         return;
       } else if (k === "r" && i >= 0) {
         e.preventDefault();
-        setRejecting(visibleNew[i]);
+        askReject(visibleNew[i]);
         return;
       } else return;
       e.preventDefault();
@@ -213,7 +222,7 @@ function Desk() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, tab, visibleNew, focused, openClip, rejecting, filtersAt, keysOpen]);
+  }, [open, tab, visibleNew, focused, openClip, askReject, rejecting, filtersAt, keysOpen]);
 
   const editorClip = open ? byId.get(open.id) : undefined;
   // Prev/Next skip clips that left New (posted or rejected), except the one open
@@ -225,12 +234,15 @@ function Desk() {
   const onUndo = useCallback(
     (id: string) => {
       // Shown only when it went to the backend (not while the post's own answer is still on its way)
+      // (sendUndo marks the clip first, so a refusal can put it back)
       if (sendUndo(id)) dispatch({ type: "clip/undo", id });
     },
     [sendUndo],
   );
   const onUndoExpire = useCallback((n: number) => dispatch({ type: "undo/expire", now: n }), []);
   const undoUntil = useMemo(() => Object.fromEntries(undo.map((u) => [u.clipId, u.until])), [undo]);
+  // Entries of other days are kept for when the desk goes back; the bar shows the shown day's
+  const shownUndo = useMemo(() => undo.filter((u) => byId.has(u.clipId)), [undo, byId]);
 
   const counts = { all: searched.length, live: searched.filter((c) => c.kind === "live").length, clip: searched.filter((c) => c.kind === "clip").length };
   const narrowed = !!q || onlyChecks || kind !== "all";
@@ -393,7 +405,7 @@ function Desk() {
       {!hideLists &&
         tab === "new" &&
         (visibleNew.length ? (
-          <VideoQueueList clips={visibleNew} focusedId={focused} now={now} savedTitles={savedTitles} scheduled={scheduled} trims={trims} onFocus={setFocusedId} onOpen={openClip} onReject={setRejecting} />
+          <VideoQueueList clips={visibleNew} focusedId={focused} now={now} savedTitles={savedTitles} scheduled={scheduled} trims={trims} onFocus={setFocusedId} onOpen={openClip} onReject={askReject} />
         ) : (
           <EmptyState
             title={narrowed ? "No clip matches." : viewingToday ? "No new clips." : `No new clips on ${shownDayText}.`}
@@ -450,8 +462,8 @@ function Desk() {
             clips={visibleRejected}
             now={now}
             onRestore={(c) => {
-              dispatch({ type: "clip/restore", id: c.id });
               actions.restore(c.id);
+              dispatch({ type: "clip/restore", id: c.id });
             }}
           />
         ) : (
@@ -463,8 +475,8 @@ function Desk() {
         onClose={() => setRejecting(null)}
         onReject={(reason) => {
           if (rejecting) {
-            dispatch({ type: "clip/reject", id: rejecting.id, reason });
             actions.reject(rejecting.id, reason);
+            dispatch({ type: "clip/reject", id: rejecting.id, reason });
           }
           setRejecting(null);
         }}
@@ -479,7 +491,12 @@ function Desk() {
           prevId={navIndex > 0 ? navClips[navIndex - 1].id : null}
           nextId={navIndex >= 0 && navIndex < navClips.length - 1 ? navClips[navIndex + 1].id : null}
           postedToday={postedToday}
-          undo={undo}
+          undo={shownUndo}
+          live={live.mode === "api"}
+          sending={!!state.acted?.[editorClip.id]?.pending}
+          error={actions.error}
+          onClearError={actions.clearError}
+          onHeld={(clip) => dispatch({ type: "clip/held", clip })}
           onPatch={(patch) => dispatch({ type: "draft/patch", id: editorClip.id, patch })}
           onGo={(id) => {
             lastOpened.current = id;
@@ -487,13 +504,16 @@ function Desk() {
           }}
           onClose={closeEditor}
           onPost={(text) => {
-            dispatch({ type: "clip/post", id: editorClip.id, text, at: Date.now() });
-            actions.post(editorClip.id, text, draftOf(state, editorClip));
+            const id = editorClip.id;
+            const marked = () => dispatch({ type: "clip/post", id, text, at: Date.now() });
+            if (live.mode === "api") return actions.post(id, text, draftOf(state, editorClip), marked);
+            marked();
+            return Promise.resolve(null);
           }}
           onReject={(reason) => {
             const next = navIndex >= 0 ? (navClips[navIndex + 1] ?? navClips[navIndex - 1]) : undefined;
-            dispatch({ type: "clip/reject", id: editorClip.id, reason });
             actions.reject(editorClip.id, reason);
+            dispatch({ type: "clip/reject", id: editorClip.id, reason });
             if (next && next.id !== editorClip.id) setOpen((o) => (o ? { ...o, id: next.id } : o));
             else closeEditor();
           }}
@@ -501,7 +521,7 @@ function Desk() {
           onUndoExpire={onUndoExpire}
         />
       )}
-      {!editorClip && <UndoBar entries={undo} onUndo={onUndo} onExpire={onUndoExpire} />}
+      {!editorClip && <UndoBar entries={shownUndo} onUndo={onUndo} onExpire={onUndoExpire} />}
     </Box>
   );
 }

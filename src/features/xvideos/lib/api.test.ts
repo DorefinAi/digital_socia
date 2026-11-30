@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { toXvClip, xvClipsPath, xvRescanPath, type XvWireClip } from "./wire";
 import { dayLabel, demoFolders, findDay, istDay, latestDay, monthLabel, toXvFolders } from "./folders";
-import { deskReducer, initialDraft, postedParts, savedDraftOf, syncClips, type DeskState } from "../components/deskState";
+import { deskReducer, initialDraft, postedParts, savedDraftOf, suggestedDraft, syncClips, type DeskState } from "../components/deskState";
 
 const wire = (over: Partial<XvWireClip> = {}): XvWireClip => ({
   id: "c1",
@@ -271,4 +271,52 @@ test("a draft as the backend keeps it, and the parts that go in the post", () =>
   const d = { title: "t", source: { kind: "said" as const, at: 4 }, brandOn: true, hashtags: [{ value: "#A", on: true, added: true }, { value: "#B", on: false }], mentions: [{ value: "@m", on: true }], trim: { start: 5, end: 2 } };
   assert.deepEqual(savedDraftOf(d), { title: "t", source: { kind: "said", at: 4 }, brandOn: true, hashtags: [{ value: "#A", on: true, added: true }, { value: "#B", on: false }], mentions: [{ value: "@m", on: true }], trim: { start: 5, end: 5 } });
   assert.deepEqual(postedParts(d), { hashtags: ["#A"], mentions: ["@m"] });
+});
+
+test("a refused post is rolled back: nothing stays marked posted, and an earlier undo comes back", () => {
+  const clip = toXvClip(wire({ status: "new", done: false }));
+  let s = desk({ clips: [clip], day: "2026-11-24" });
+  s = deskReducer(s, { type: "clip/sending", id: "c1", at: 100 });
+  // Nothing is shown as posted while the answer is still to come
+  assert.equal(s.clips[0]!.status, "new");
+  s = deskReducer(s, { type: "clip/failed", id: "c1" });
+  assert.equal(s.clips[0]!.status, "new");
+  assert.equal(s.undo.length, 0);
+  // A reject the backend refuses goes back too (the desk's guess is dispatched after "sending")
+  s = deskReducer(s, { type: "clip/sending", id: "c1", at: 200 });
+  s = deskReducer(s, { type: "clip/reject", id: "c1", reason: "Not news" });
+  s = deskReducer(s, { type: "clip/failed", id: "c1" });
+  assert.equal(s.clips[0]!.status, "new");
+  assert.equal(s.clips[0]!.rejectedReason, undefined);
+});
+
+test("a list asked for before the answer never takes a confirmed post back", () => {
+  const clip = toXvClip(wire({ status: "new", done: false }));
+  let s = desk({ clips: [clip], day: "2026-11-24" });
+  s = deskReducer(s, { type: "clip/sending", id: "c1", at: 100 });
+  s = deskReducer(s, { type: "clip/post", id: "c1", text: "post", at: 400 });
+  s = deskReducer(s, { type: "clip/server", clip: { ...clip, status: "posted", postId: 7 }, at: 400 });
+  // Asked at 200 (after sending, before the answer), read by the server before the commit
+  s = deskReducer(s, { type: "clips/sync", day: "2026-11-24", clips: [clip], requestedAt: 200 });
+  assert.equal(s.clips[0]!.status, "posted");
+  assert.equal(s.undo.length, 1);
+});
+
+test("a post keeps its undo through a look at another day, also when its answer comes there", () => {
+  const clip = toXvClip(wire({ status: "new", done: false }));
+  let s = desk({ clips: [clip], day: "2026-11-24" });
+  s = deskReducer(s, { type: "clip/sending", id: "c1", at: 100 });
+  s = deskReducer(s, { type: "day/switch", day: "2026-11-23" });
+  s = deskReducer(s, { type: "clip/post", id: "c1", text: "post", at: 400 });
+  s = deskReducer(s, { type: "clip/server", clip: { ...clip, status: "posted", postId: 7 }, at: 400 });
+  s = deskReducer(s, { type: "day/switch", day: "2026-11-24" });
+  assert.equal(s.clips[0]!.status, "posted");
+  assert.equal(s.clips[0]!.postId, 7);
+  assert.deepEqual(s.undo.map((u) => u.clipId), ["c1"]);
+});
+
+test("Revert goes back to the suggestion, not to the saved draft", () => {
+  const clip = toXvClip(wire({ status: "new", done: false, suggestedHeadline: "सुझाई गई हेडलाइन", draft: { title: "बदली हुई", brandOn: true, hashtags: [], mentions: [], trim: { start: 0, end: 5 } } }));
+  assert.equal(initialDraft(clip).title, "बदली हुई");
+  assert.match(suggestedDraft(clip).title, /^सुझाई गई हेडलाइन/);
 });

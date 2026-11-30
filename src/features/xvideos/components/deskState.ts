@@ -36,6 +36,15 @@ export interface UndoEntry {
   until: number;
 }
 
+/** An action sent to the backend. `before` and `undoBefore` are what a refused action puts back */
+export interface ActedOn {
+  /** When it was sent, then when its answer came */
+  at: number;
+  pending: boolean;
+  before?: DeskFields;
+  undoBefore?: UndoEntry;
+}
+
 export interface DeskState {
   /** The shown day folder's clips, and only those */
   clips: XvClip[];
@@ -50,12 +59,20 @@ export interface DeskState {
    * before that (or while it is pending) does not overwrite the clip's desk state, so a poll already on its way never
    * undoes a post, undo, reject or restore made meanwhile.
    */
-  acted?: Record<string, { at: number; pending: boolean }>;
+  acted?: Record<string, ActedOn>;
 }
 
 /** The fields the desk's own actions set; the backend's answer (or a list newer than the last action) replaces them */
-const DESK_FIELDS = ["status", "postedAt", "postedText", "postId", "postedBy", "rejectedReason", "heldBy", "savedDraft"] as const;
-const deskFields = (c: XvClip) => Object.fromEntries(DESK_FIELDS.map((k) => [k, c[k]])) as Pick<XvClip, (typeof DESK_FIELDS)[number]>;
+const DESK_FIELDS = ["status", "postedAt", "postedText", "postId", "postedBy", "rejectedReason", "heldBy", "heldByMe", "savedDraft"] as const;
+export type DeskFields = Pick<XvClip, (typeof DESK_FIELDS)[number]>;
+const deskFields = (c: XvClip) => Object.fromEntries(DESK_FIELDS.map((k) => [k, c[k]])) as DeskFields;
+
+/** A clip changed wherever the tab has it: the shown day, or a parked one (an answer can come after a day switch) */
+function patchClip(state: DeskState, id: string, change: (c: XvClip) => XvClip): Pick<DeskState, "clips" | "parked"> {
+  const one = (list: XvClip[]) => (list.some((c) => c.id === id) ? list.map((c) => (c.id === id ? change(c) : c)) : list);
+  return { clips: one(state.clips), parked: Object.fromEntries(Object.entries(state.parked).map(([day, list]) => [day, one(list)])) };
+}
+const findClip = (state: DeskState, id: string) => state.clips.find((c) => c.id === id) ?? Object.values(state.parked).flat().find((c) => c.id === id);
 
 export type DeskAction =
   | { type: "draft/patch"; id: string; patch: Partial<XvDraft> }
@@ -71,21 +88,27 @@ export type DeskAction =
   | { type: "clips/sync"; day: string | null; clips: XvClip[]; requestedAt?: number }
   /** Live: an action on this clip went to the backend */
   | { type: "clip/sending"; id: string; at: number }
-  /** Live: the backend refused or could not be reached; the next list shows what stands */
+  /** Live: the backend refused or could not be reached; the clip goes back to how it was, and the next list shows what stands */
   | { type: "clip/failed"; id: string }
   /** The desk picked another day: show what this tab had for it (if anything) until its list comes */
   | { type: "day/switch"; day: string }
   | { type: "clip/detail"; clip: XvClip }
   /** The backend's answer to an action: its decision, hold and saved draft replace the desk's guess */
-  | { type: "clip/server"; clip: XvClip };
+  | { type: "clip/server"; clip: XvClip; at?: number }
+  /** A hold's answer: only who holds the clip (it may be older than a decision made meanwhile) */
+  | { type: "clip/held"; clip: XvClip };
 
 /** The "Start with" choices for a clip: the standard ones, then its own */
 export const prefixesFor = (clip: XvClip): string[] => [...STANDARD_PREFIXES, ...(clip.prefixes ?? [])];
 
-/** The draft an untouched clip opens with: its headline (or the suggestion) with its channel label, the whole clip */
+/** The draft a clip opens with: the one an editor saved (live data), as it was left, else the suggestion */
 export function initialDraft(clip: XvClip): XvDraft {
-  // A draft an editor saved (live data) opens as it was left
   if (clip.savedDraft) return { ...clip.savedDraft, source: (clip.savedDraft.source as TitleSource | undefined) ?? { kind: "suggested" } };
+  return suggestedDraft(clip);
+}
+
+/** The clip's headline (or the suggestion) with its channel label and tags, the whole clip: what Revert goes back to */
+export function suggestedDraft(clip: XvClip): XvDraft {
   const headline = clip.headline ?? clip.suggestedHeadline ?? "";
   return {
     title: headline ? buildTitle(headline, clip.channelLabel) : "",
@@ -110,12 +133,12 @@ export function deskReducer(state: DeskState, action: DeskAction): DeskState {
       return { ...state, drafts: { ...state.drafts, [action.id]: { ...draftOf(state, clip), ...action.patch } } };
     }
     case "clip/post": {
-      const clip = state.clips.find((c) => c.id === action.id);
+      const clip = findClip(state, action.id);
       if (!clip || clip.status === "posted") return state;
       const title = draftOf(state, clip).title;
       return {
         ...state,
-        clips: state.clips.map((c) => (c.id === action.id ? { ...c, status: "posted", postedAt: new Date(action.at).toISOString(), postedText: action.text } : c)),
+        ...patchClip(state, action.id, (c) => ({ ...c, status: "posted", postedAt: new Date(action.at).toISOString(), postedText: action.text })),
         undo: [...state.undo.filter((u) => u.clipId !== action.id), { clipId: action.id, title, until: action.at + UNDO_MS }],
       };
     }
@@ -143,23 +166,39 @@ export function deskReducer(state: DeskState, action: DeskAction): DeskState {
       const undo = base.undo.filter((u) => posted.has(u.clipId) || !clips.some((c) => c.id === u.clipId));
       return { ...base, clips, undo: undo.length === base.undo.length ? base.undo : undo };
     }
-    case "clip/sending":
-      return { ...state, acted: { ...state.acted, [action.id]: { at: action.at, pending: true } } };
+    case "clip/sending": {
+      // Dispatched before the desk's own guess, so `before` is the clip as the backend last had it
+      const prev = state.acted?.[action.id];
+      const clip = findClip(state, action.id);
+      const before = prev?.pending ? prev.before : clip && deskFields(clip);
+      const undoBefore = prev?.pending ? prev.undoBefore : state.undo.find((u) => u.clipId === action.id);
+      return { ...state, acted: { ...state.acted, [action.id]: { at: action.at, pending: true, before, undoBefore } } };
+    }
     case "clip/failed": {
       const a = state.acted?.[action.id];
-      return a ? { ...state, acted: { ...state.acted, [action.id]: { ...a, pending: false, at: 0 } } } : state;
+      if (!a) return state;
+      const rest = state.undo.filter((u) => u.clipId !== action.id);
+      return {
+        ...state,
+        ...(a.before ? patchClip(state, action.id, (c) => ({ ...c, ...a.before })) : {}),
+        undo: a.undoBefore ? [...rest, a.undoBefore] : rest,
+        acted: { ...state.acted, [action.id]: { at: 0, pending: false } },
+      };
     }
     case "clip/server": {
       const s = action.clip;
       const a = state.acted?.[s.id];
       return {
         ...state,
-        clips: state.clips.map((c) => (c.id === s.id ? { ...c, ...deskFields(s) } : c)),
-        acted: a ? { ...state.acted, [s.id]: { ...a, pending: false } } : state.acted,
+        ...patchClip(state, s.id, (c) => ({ ...c, ...deskFields(s) })),
+        // From the answer's time: a list asked for before it may still show the clip as it was
+        acted: a ? { ...state.acted, [s.id]: { at: action.at ?? a.at, pending: false } } : state.acted,
         // A post the backend no longer has standing leaves the undo bar
         undo: s.status === "posted" ? state.undo : state.undo.filter((u) => u.clipId !== s.id),
       };
     }
+    case "clip/held":
+      return { ...state, ...patchClip(state, action.clip.id, (c) => ({ ...c, heldBy: action.clip.heldBy, heldByMe: action.clip.heldByMe })) };
     case "clip/detail":
       // Only what the list leaves out: a slow answer must not undo a newer list's status or progress
       return {
@@ -175,15 +214,14 @@ export function deskReducer(state: DeskState, action: DeskAction): DeskState {
 
 /**
  * Shows day folder `day`: the shown day's clips are parked and the new day's parked clips (or none) come back, so no
- * clip of one day is ever listed under another. The undo bar keeps only the new day's posts.
+ * clip of one day is ever listed under another. Every post keeps its undo entry; the desk's bar shows the shown day's.
  */
 export function switchDay(state: DeskState, day: string): DeskState {
   if (state.day === day) return state;
   // The first list of the session (state.day still null) takes over the demo's or the empty start list as is
   if (state.day === null) return { ...state, day };
   const { [day]: back = [], ...rest } = state.parked;
-  const ids = new Set(back.map((c) => c.id));
-  return { ...state, day, clips: back, parked: { ...rest, [state.day]: state.clips }, undo: state.undo.filter((u) => ids.has(u.clipId)) };
+  return { ...state, day, clips: back, parked: { ...rest, [state.day]: state.clips } };
 }
 
 /**

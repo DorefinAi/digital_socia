@@ -33,7 +33,8 @@ const act = async (method: string, id: string, path: string, body?: unknown): Pr
 
 /** The editor's draft as the desk keeps it; null goes back to the suggestion */
 export const saveXvDraft = (id: string, draft: XvSavedDraft | null) => (draft ? act("PUT", id, "draft", { draft }) : act("DELETE", id, "draft"));
-export const holdXvClip = (id: string, held: boolean) => act("POST", id, "hold", { held });
+/** takeOver: "Take it over"; without it another editor's hold stays */
+export const holdXvClip = (id: string, held: boolean, takeOver = false) => act("POST", id, "hold", takeOver ? { held, takeOver } : { held });
 export const postXvClip = (id: string, post: { text: string; title: string; hashtags: string[]; mentions: string[] }) => act("POST", id, "posted", post);
 export const undoXvPost = (id: string, postId: number) => act("POST", id, "undo", { postId });
 export const rejectXvClip = (id: string, reason: string) => act("POST", id, "reject", { reason });

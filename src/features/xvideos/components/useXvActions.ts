@@ -22,7 +22,11 @@ export const DRAFT_SAVE_MS = 1500;
 const message = (err: unknown) => (err instanceof Error && err.message ? err.message : "The server did not take that; the list is shown as it stands.");
 
 export interface XvActions {
-  post: (id: string, text: string, draft: XvDraft) => void;
+  /**
+   * Copy & Mark Posted. Resolves with null once the backend has taken it (`confirmed` runs first), else with why not.
+   * The desk shows nothing as posted before that.
+   */
+  post: (id: string, text: string, draft: XvDraft, confirmed: () => void) => Promise<string | null>;
   /** False (nothing sent, nothing to show) while the post's own answer is still on its way */
   undo: (id: string) => boolean;
   reject: (id: string, reason: string) => void;
@@ -54,20 +58,29 @@ export function useXvActions(live: boolean, dispatch: Dispatch<DeskAction>, stat
   }, []);
 
   const send = useCallback(
-    (id: string, call: () => Promise<XvClip>) => {
-      if (!live) return;
+    (id: string, call: () => Promise<XvClip>, confirmed?: () => void): Promise<string | null> => {
+      if (!live) return Promise.resolve(null);
       const n = (seq.current.get(id) ?? 0) + 1;
       seq.current.set(id, n);
       dispatch({ type: "clip/sending", id, at: Date.now() });
-      call().then(
+      return call().then(
         (clip) => {
-          if (seq.current.get(id) === n) dispatch({ type: "clip/server", clip });
+          if (seq.current.get(id) === n) {
+            confirmed?.();
+            dispatch({ type: "clip/server", clip, at: Date.now() });
+          }
+          return null;
         },
         (err: unknown) => {
-          if (seq.current.get(id) !== n) return;
-          dispatch({ type: "clip/failed", id });
-          showError(message(err));
-          reload();
+          const why = message(err);
+          if (seq.current.get(id) === n) {
+            dispatch({ type: "clip/failed", id });
+            // Named: the editor may have moved on to another clip by now
+            const name = stateRef.current.clips.find((c) => c.id === id)?.fileName;
+            showError(name ? `${name}: ${why}` : why);
+            reload();
+          }
+          return why;
         },
       );
     },
@@ -75,9 +88,9 @@ export function useXvActions(live: boolean, dispatch: Dispatch<DeskAction>, stat
   );
 
   const post = useCallback(
-    (id: string, text: string, draft: XvDraft) => {
+    (id: string, text: string, draft: XvDraft, confirmed: () => void) => {
       dropDraftSave(id);
-      send(id, () => postXvClip(id, { text, title: draft.title, ...postedParts(draft) }));
+      return send(id, () => postXvClip(id, { text, title: draft.title, ...postedParts(draft) }), confirmed);
     },
     [send, dropDraftSave],
   );

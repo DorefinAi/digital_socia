@@ -48,6 +48,10 @@ export interface XvWireClip {
    * text (step 4); null: nothing yet (the screen read is still to come, or found nothing)
    */
   headlineSource: "file_name" | "screen" | null;
+  /** Why no headline is offered ("... write it by hand") */
+  headlineNote?: string;
+  /** What to check in a headline read from the screen */
+  headlineWarnings?: string[];
   /** The share deleted the file (it keeps 3-4 days) */
   gone: boolean;
   /** The desk's own decision and state (step 6): absent on a clip nobody acted on */
@@ -57,6 +61,8 @@ export interface XvWireClip {
   postedBy?: string;
   rejectedReason?: string;
   heldBy?: string;
+  /** The holder is the signed-in editor */
+  heldByMe?: boolean;
   draft?: XvSavedDraft;
 }
 
@@ -109,12 +115,15 @@ export function toXvClip(w: XvWireClip, base = SOCIA_API_URL): XvClip {
     postedBy: status === "posted" ? w.postedBy : undefined,
     rejectedReason: status === "rejected" ? w.rejectedReason : undefined,
     heldBy: w.heldBy,
+    heldByMe: w.heldByMe === true,
     savedDraft: w.draft && typeof w.draft.title === "string" ? w.draft : undefined,
     loadError: w.error,
     innerFolder: w.innerFolder ?? "",
     day: w.day ?? null,
     picked: !!w.picked,
     headlineSource: w.headlineSource === "file_name" || w.headlineSource === "screen" ? w.headlineSource : null,
+    headlineNote: typeof w.headlineNote === "string" ? w.headlineNote : undefined,
+    headlineWarnings: Array.isArray(w.headlineWarnings) ? w.headlineWarnings.filter((t) => typeof t === "string") : undefined,
     gone: !!w.gone,
   };
 }

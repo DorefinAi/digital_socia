@@ -54,11 +54,13 @@ interface TweetPanelProps {
   onPatch: (patch: Partial<XvDraft>) => void;
   onRevert: () => void;
   onReject: () => void;
+  /** An action on this clip is still on its way */
+  rejectDisabled?: boolean;
   onSave: () => void;
   onSchedule: (anchor: HTMLElement) => void;
 }
 
-export default function TweetPanel({ clip, draft, text, length, onPatch, onRevert, onReject, onSave, onSchedule }: TweetPanelProps) {
+export default function TweetPanel({ clip, draft, text, length, onPatch, onRevert, onReject, rejectDisabled, onSave, onSchedule }: TweetPanelProps) {
   const label = labelOf(draft.title);
   const brand = draftBrand(draft, clip);
   const prefixes = prefixesFor(clip);
@@ -95,6 +97,21 @@ export default function TweetPanel({ clip, draft, text, length, onPatch, onRever
           </Tooltip>
         </Box>
         <SourceChip draft={draft} />
+        {clip.headlineNote && !draft.title.trim() && (
+          <Alert severity="info" sx={{ borderRadius: "8px", fontSize: "0.8125rem", py: 0.25 }}>
+            {clip.headlineNote}
+          </Alert>
+        )}
+        {clip.suggestedHeadline && clip.headlineSource === "screen" && (
+          <Alert severity="warning" sx={{ borderRadius: "8px", fontSize: "0.8125rem", py: 0.25 }}>
+            <b>Check names, titles, days and facts against the video.</b>
+            {clip.headlineWarnings?.map((w) => (
+              <Box key={w} component="span" lang="hi" sx={{ display: "block", mt: 0.25 }}>
+                {w}
+              </Box>
+            ))}
+          </Alert>
+        )}
         <Box sx={{ ...boxSx, px: 1.5, py: 1.25, "&:focus-within": { borderColor: "text.primary" } }}>
           <Box
             component="textarea"
@@ -194,7 +211,7 @@ export default function TweetPanel({ clip, draft, text, length, onPatch, onRever
       </Box>
 
       <Box sx={{ borderTop: "1px solid", borderColor: "divider", px: 1.5, py: 1.25, display: "flex", gap: 0.75, flexWrap: "wrap" }}>
-        <Button variant="outlined" onClick={onReject} sx={{ ...footBtnSx, color: "error.main" }}>
+        <Button variant="outlined" onClick={onReject} disabled={rejectDisabled} sx={{ ...footBtnSx, color: "error.main" }}>
           <Ban size={14} aria-hidden /> Reject
         </Button>
         <Button variant="outlined" onClick={onSave} sx={{ ...footBtnSx, borderColor: "rgba(0,0,0,0.5)" }}>

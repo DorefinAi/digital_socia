@@ -18,10 +18,11 @@ import { StudioModal } from "../../../components/Newsroom/BreakingDesk/video/pan
 import { XIcon } from "@/components/leftNavigation/aiContentPlatforms";
 import { ClipFrame, XV_COLORS, isVertical } from "./ClipFrame";
 import ClipStage from "./ClipStage";
-import { draftBrand, initialDraft, prefixesFor, type UndoEntry, type XvDraft } from "./deskState";
+import { draftBrand, prefixesFor, suggestedDraft, type UndoEntry, type XvDraft } from "./deskState";
 import { ReadyForXDialog, RejectClipDialog, UndoBar } from "./PostFlow";
 import { ClipsPanel, TranscriptPanel } from "./SourcePanels";
 import TweetPanel from "./TweetPanel";
+import { useXvHold } from "./useXvHold";
 import { useClipPlayer } from "./useClipPlayer";
 import { X_LIMIT } from "../../../components/Newsroom/BreakingDesk/socialText";
 import { applyLabel, applyPrefix, assembleTagBlock, composeTweet, labelOf, lineAt, prefixOf, tweetLength } from "./xvTitle";
@@ -63,7 +64,16 @@ interface EditorProps {
   onPatch: (patch: Partial<XvDraft>) => void;
   onGo: (id: string) => void;
   onClose: () => void;
-  onPost: (text: string) => void;
+  /** Resolves with null once the post is taken, else with why not */
+  onPost: (text: string) => Promise<string | null>;
+  /** The backend's data (holds are sent); false in the demo */
+  live: boolean;
+  /** An action on this clip is still on its way */
+  sending: boolean;
+  /** The desk's last refusal: the editor covers the desk, so it is shown here too */
+  error: { text: string; n: number } | null;
+  onClearError: () => void;
+  onHeld: (clip: XvClip) => void;
   onReject: (reason: string) => void;
   onUndo: (clipId: string) => void;
   onUndoExpire: (now: number) => void;
@@ -94,11 +104,11 @@ export default function VideoEditor(props: EditorProps) {
 
 /** TV cuts open on one black frame (the bulletin fade-in); the studio starts the cut just after it (25 of the 26 real clips) */
 const TV_LEAD_IN = 0.1;
-function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, onPatch, onGo, onClose, onPost, onReject, tookOver, onTakeOver }: EditorProps & { tookOver: boolean; onTakeOver: () => void }) {
+function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, sending, error, onClearError, onHeld, onPatch, onGo, onClose, onPost, onReject, tookOver, onTakeOver }: EditorProps & { tookOver: boolean; onTakeOver: () => void }) {
   // Opens on the folder's clip list; the speech is one click away
   const [tab, setTab] = useState<SideTab>("clips");
   const [notice, setNotice] = useState<string | null>(null);
-  const [ready, setReady] = useState<{ copied: boolean; text: string } | null>(null);
+  const [ready, setReady] = useState<{ copied: boolean; text: string; state: "saving" | "posted" | "failed"; why?: string } | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [preview, setPreview] = useState(false);
   const [studio, setStudio] = useState(false);
@@ -120,10 +130,14 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, onPatc
   const length = tweetLength(text);
   const playingLine = lineAt(clip.transcript, player.time);
   const posted = clip.status === "posted";
-  const held = clip.heldBy && !tookOver ? clip.heldBy : null;
+  // Live: the backend says who holds it. The demo remembers "Take it over" here
+  const held = clip.heldBy && !clip.heldByMe && (live || !tookOver) ? clip.heldBy : null;
+  const takeOver = useXvHold(live, clip, onHeld);
   const blockReason = posted
     ? "Already marked posted"
-    : held
+    : sending
+      ? "Saving…"
+      : held
       ? `${held} is editing this clip`
       : clip.readingProgress !== undefined
         ? "The clip is still being read"
@@ -158,9 +172,10 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, onPatc
   const copyAndPost = async () => {
     if (blockReason) return;
     const ok = await copy(text);
-    onPost(text);
-    setReady({ copied: ok, text });
+    setReady({ copied: ok, text, state: "saving" });
     player.pause();
+    const why = await onPost(text);
+    setReady((r) => (r ? { ...r, state: why ? "failed" : "posted", why: why ?? undefined } : r));
   };
 
 
@@ -291,12 +306,24 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, onPatc
                 severity="info"
                 sx={{ width: "100%", maxWidth: 820, borderRadius: "8px", fontSize: "0.8125rem" }}
                 action={
-                  <Button color="inherit" size="small" onClick={onTakeOver} sx={{ textTransform: "none", fontWeight: 700 }}>
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => {
+                      onTakeOver();
+                      takeOver();
+                    }}
+                    sx={{ textTransform: "none", fontWeight: 700 }}>
                     Take it over
                   </Button>
                 }
               >
                 {held} is editing this clip. You can watch and read it; Copy &amp; Mark Posted is off until you take it over.
+              </Alert>
+            )}
+            {error && (
+              <Alert key={error.n} severity="warning" onClose={onClearError} closeText="Dismiss this warning" sx={{ width: "100%", maxWidth: 820, borderRadius: "8px", fontSize: "0.8125rem" }}>
+                {error.text}
               </Alert>
             )}
             {posted && (
@@ -322,8 +349,9 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, onPatc
               text={text}
               length={length}
               onPatch={onPatch}
-              onRevert={() => onPatch(initialDraft(clip))}
+              onRevert={() => onPatch(suggestedDraft(clip))}
               onReject={() => setRejecting(true)}
+              rejectDisabled={sending}
               onSave={() => {
                 onPatch({ savedAt: new Date().toISOString() });
                 setNotice("Draft saved on this desk (demo: not sent anywhere).");
@@ -387,6 +415,8 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, onPatc
         clip={clip}
         text={ready?.text ?? text}
         copied={!!ready?.copied}
+        state={ready?.state ?? "saving"}
+        why={ready?.why}
         hasNext={!!nextId}
         onCopyAgain={async () => {
           const ok = await copy(ready?.text ?? text);

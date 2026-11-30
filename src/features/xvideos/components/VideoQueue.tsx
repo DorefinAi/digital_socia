@@ -151,6 +151,10 @@ function Headline({ clip, savedTitle }: { clip: XvClip; savedTitle?: string }) {
       <Typography lang="hi" sx={headlineSx}>
         {clip.suggestedHeadline ?? "No headline yet"}
       </Typography>
+      {!clip.suggestedHeadline && clip.headlineNote && <Typography sx={{ mt: 0.125, fontSize: "0.6875rem", color: "text.secondary" }}>{clip.headlineNote}</Typography>}
+      {clip.suggestedHeadline && clip.headlineSource === "screen" && !!clip.headlineWarnings?.length && (
+        <Typography sx={{ mt: 0.125, fontSize: "0.6875rem", color: "warning.dark" }}>Has words or a day to check</Typography>
+      )}
       {clip.suggestedHeadline && clip.headlineSource && (
         <Typography sx={{ mt: 0.125, fontSize: "0.6875rem", color: "text.secondary" }}>{clip.headlineSource === "file_name" ? "From the file name" : "Read from the screen: check it"}</Typography>
       )}
@@ -197,7 +201,7 @@ export function VideoQueueList({ clips, focusedId, now, savedTitles, scheduled, 
                 clip={clip}
                 extra={
                   <>
-                    {clip.heldBy && (
+                    {clip.heldBy && !clip.heldByMe && (
                       <Box component="span" sx={{ color: "#1A5FB4", fontWeight: 700 }}>
                         {clip.heldBy} is editing
                       </Box>

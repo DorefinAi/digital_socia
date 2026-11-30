@@ -4,7 +4,7 @@
 // composer), the 5-minute undo bar, and the reason asked on Reject. Posting stays by hand; nothing is sent.
 
 import React, { useEffect, useState } from "react";
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from "@mui/material";
 import { Check, Download, ExternalLink } from "lucide-react";
 import type { XvClip } from "../data/xVideosData";
 import { fmtDuration, fmtSize } from "./xvTitle";
@@ -28,25 +28,40 @@ interface ReadyProps {
   text: string;
   /** The clipboard took the text (false: the browser blocked it, copy by hand) */
   copied: boolean;
+  /** Whether the backend has taken the post: X is offered only when it has */
+  state: "saving" | "posted" | "failed";
+  why?: string;
   hasNext: boolean;
   onCopyAgain: () => void;
   onNext: () => void;
   onDone: () => void;
 }
 
+/** The clip's file as a download: the API answers it as an attachment (the demo's own files need nothing added) */
+const downloadHref = (src: string) => (src.includes("/xvideos/clips/") ? `${src}?download=1` : src);
+
 /** Screen 4: after Copy & Mark Posted, the steps left to do by hand */
-export function ReadyForXDialog({ open, clip, text, copied, hasNext, onCopyAgain, onNext, onDone }: ReadyProps) {
+export function ReadyForXDialog({ open, clip, text, copied, state, why, hasNext, onCopyAgain, onNext, onDone }: ReadyProps) {
   const [saved, setSaved] = useState(false);
+  const posted = state === "posted";
   return (
     <Dialog open={open} onClose={onDone} maxWidth="sm" fullWidth aria-labelledby="xv-ready-title" slotProps={{ paper: { sx: { borderRadius: "14px", backgroundImage: "none" } } }}>
       <DialogTitle id="xv-ready-title" sx={{ display: "flex", alignItems: "center", gap: 1, pb: 0.5, fontSize: "1.0625rem", fontWeight: 700 }}>
         Ready for X
-        <Box component="span" sx={{ ml: "auto", px: 0.75, borderRadius: "4px", backgroundColor: "#E8F5E9", color: "success.dark", fontSize: "0.6875rem", fontWeight: 800 }}>
-          Marked posted
+        <Box component="span" role="status" sx={{ ml: "auto", px: 0.75, borderRadius: "4px", backgroundColor: posted ? "#E8F5E9" : state === "failed" ? "#FDECEA" : "#ECEEF0", color: posted ? "success.dark" : state === "failed" ? "error.dark" : "text.secondary", fontSize: "0.6875rem", fontWeight: 800 }}>
+          {posted ? "Marked posted" : state === "failed" ? "Not marked posted" : "Saving…"}
         </Box>
       </DialogTitle>
       <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-        <Typography sx={{ fontSize: "0.8125rem", color: "text.secondary" }}>Posting stays by hand, as with breaking posts. A video post needs one more step: the file.</Typography>
+        {state === "failed" ? (
+          <Alert severity="error" sx={{ borderRadius: "8px", fontSize: "0.8125rem" }}>
+            <b>Do not post this on X yet.</b> {why} Check the Posted tab first: someone may have posted this clip already.
+          </Alert>
+        ) : (
+          <Typography sx={{ fontSize: "0.8125rem", color: "text.secondary" }}>
+            {posted ? "Posting stays by hand, as with breaking posts. A video post needs one more step: the file." : "Waiting for the server to confirm. Do not post on X until it does."}
+          </Typography>
+        )}
         <Box sx={stepSx}>
           <StepNum done={copied} n={1} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -67,7 +82,7 @@ export function ReadyForXDialog({ open, clip, text, copied, hasNext, onCopyAgain
               {clip.fileName} · {fmtDuration(clip.duration)} · {fmtSize(clip.size)}, as filed (no re-encode)
             </Typography>
           </Box>
-          <Button size="small" variant="outlined" component="a" href={clip.src} download={clip.fileName} onClick={() => setSaved(true)} startIcon={<Download size={13} />} sx={smBtnSx}>
+          <Button size="small" variant="outlined" component="a" href={downloadHref(clip.src)} download={clip.fileName} target="_blank" rel="noopener" onClick={() => setSaved(true)} startIcon={<Download size={13} />} sx={smBtnSx}>
             Download clip
           </Button>
         </Box>
@@ -77,7 +92,7 @@ export function ReadyForXDialog({ open, clip, text, copied, hasNext, onCopyAgain
             <Typography sx={{ fontWeight: 700, fontSize: "0.875rem" }}>Post it on X</Typography>
             <Typography sx={{ mt: 0.25, fontSize: "0.75rem", color: "text.secondary" }}>Opens X&apos;s composer. Paste the text, attach the video.</Typography>
           </Box>
-          <Button size="small" variant="contained" component="a" href="https://x.com/compose/post" target="_blank" rel="noopener noreferrer" endIcon={<ExternalLink size={13} />} sx={{ ...priBtnSx, minHeight: 30, fontSize: "0.75rem" }}>
+          <Button size="small" variant="contained" component="a" disabled={!posted} href={posted ? "https://x.com/compose/post" : undefined} target="_blank" rel="noopener noreferrer" endIcon={<ExternalLink size={13} />} sx={{ ...priBtnSx, minHeight: 30, fontSize: "0.75rem" }}>
             Open X
           </Button>
         </Box>
@@ -89,7 +104,7 @@ export function ReadyForXDialog({ open, clip, text, copied, hasNext, onCopyAgain
           </Button>
         )}
         <Button variant="contained" onClick={onDone} sx={priBtnSx}>
-          Done
+          {posted ? "Done" : "Close"}
         </Button>
       </DialogActions>
     </Dialog>
