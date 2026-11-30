@@ -2,7 +2,7 @@
 
 import { ApiError, api, sendKeepalive, setCsrfToken } from "./client";
 import { SOCIA_API_URL } from "./config";
-import { QUEUE_PAGE_MAX, type QueueDay, queuePath, readQueueView } from "./queueDay";
+import { COUNTS_PATH, facetsPath, QUEUE_PAGE_MAX, type QueueDay, queuePath, readQueueView, storySearchPath } from "./queueDay";
 import type {
   CardTemplateLayout, CopyPostedResult, Counts, DeskHandle, DraftPatch, HandleSearchItem, QueueFacets, QueueQuery, DraftView, IngestStatus, Me, OrgCardTemplate, OrgCardTemplateLayout, OrgCardTemplatePatch, PostCheck, PublishedPost, QueueResponse, QueueView, RejectReasonCode, SignInStep, StorySearchResponse, UserCardTemplate,
 } from "./types";
@@ -52,10 +52,10 @@ export { QUEUE_DAY_PAGES, QUEUE_PAGE_MAX, mergeQueueHead, queuePath, type QueueD
 export async function fetchQueueDay(view: QueueView, query?: QueueQuery, signal?: AbortSignal, fields?: "list"): Promise<QueueDay> {
   return readQueueView((before, s) => fetchQueue(view, QUEUE_PAGE_MAX, query, before, s, fields), !!query?.day, signal);
 }
-/** Counts for the queue filters over the whole view (phase 1) */
-export const fetchQueueFacets = (view: "inbox" | "posted") => api<QueueFacets>("GET", `/x/queue/facets?view=${view}`, undefined, { cache: "no-cache" });
-/** ETag-revalidated like the queue ("no-cache") */
-export const fetchCounts = () => api<Counts>("GET", "/x/counts", undefined, { cache: "no-cache" });
+/** Counts for the queue filters over the whole view (phase 1); without the plain Breaking files (queueDay facetsPath) */
+export const fetchQueueFacets = (view: "inbox" | "posted") => api<QueueFacets>("GET", facetsPath(view), undefined, { cache: "no-cache" });
+/** ETag-revalidated like the queue ("no-cache"); draft counts without the plain Breaking files (queueDay COUNTS_PATH) */
+export const fetchCounts = () => api<Counts>("GET", COUNTS_PATH, undefined, { cache: "no-cache" });
 
 // ─── Draft ───────────────────────────────────────────────────────────────────
 export const fetchDraft = (id: string) => api<DraftView>("GET", `/drafts/${enc(id)}`);
@@ -172,8 +172,7 @@ export const deleteOrgCardTemplate = (slug: string) => api<unknown>("DELETE", `/
 // ─── Story search ────────────────────────────────────────────────────────────
 /** Stories matching `q` in Hindi or English (1–100 characters; `limit` 1–50). 429 rate_limited when typed too fast. */
 export function searchStories(q: string, limit = 20, signal?: AbortSignal) {
-  const params = new URLSearchParams({ q, limit: String(limit) });
-  return api<StorySearchResponse>("GET", `/search/stories?${params}`, undefined, { signal });
+  return api<StorySearchResponse>("GET", storySearchPath(q, limit), undefined, { signal });
 }
 
 // ─── Source health ───────────────────────────────────────────────────────────

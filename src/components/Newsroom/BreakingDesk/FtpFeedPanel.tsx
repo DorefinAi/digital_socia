@@ -8,7 +8,7 @@ import { useNewsroom } from "@/providers/NewsroomProvider";
 import { BreakingTag, FtpNewsItem, SocialPlatform } from "@/types/newsroom";
 import { isLiveOn } from "@/data/socialDesk";
 import { LoadError, LoadingRows } from "@/components/Newsroom/SociaDesk/liveShared";
-import { CategoryLabel, srOnly, storyCategory, storyTag, TAG_TINT, tagTint, postedTint, timeAgo } from "./shared";
+import { CategoryLabel, jnsTint, srOnly, storyCategory, storyTag, TAG_TINT, tagTint, postedTint, timeAgo } from "./shared";
 import { usePermissions } from "@/lib/access/usePermissions";
 import { REJECTED_NEWS_PERMISSION } from "@/lib/rejectedNews";
 import { isLiveItem, stableQueueToNews, useLiveDesk } from "./live/LiveDesk";
@@ -17,7 +17,7 @@ import StoryThumb, { THUMB_ROOT_ATTR } from "./live/StoryThumb";
 import { canCorrect, editedLabel, needsCheckDescription } from "./live/correction";
 import { RowPresence, RowPresenceSpace } from "./live/Presence";
 import { placeLine, reporterWithDistrict } from "./reporterLabel";
-import { pattiNumber, tabTarget } from "./deskRules";
+import { FEED_TAGS, isJnsStory, pattiNumber, tabTarget } from "./deskRules";
 import { PAGE_SIZE } from "./phase1/paging";
 import { feedRowsShown } from "./feedRows";
 
@@ -100,6 +100,8 @@ const FtpRow = React.memo(function FtpRow({ n, platform, list, current, status, 
   // "BHANWAR (Rajsamand)" and "Rajsamand · रेलमगरा", as on the desk's rows
   const reporter = reporterWithDistrict(live?.reporter, live?.district);
   const place = live ? placeLine(live.district, live.town) : "";
+  // A JNS file (JNS in its name): a large faint "JNS" behind the row's bottom-right, so the desk spots it at a glance
+  const jns = isJnsStory(live?.tags);
   return (
     <Box
       component={pickable ? "button" : "div"}
@@ -122,15 +124,27 @@ const FtpRow = React.memo(function FtpRow({ n, platform, list, current, status, 
         fontFamily: "inherit",
         color: "text.primary",
         cursor: (pickable && !current) || (editable && !editBusy) ? "pointer" : "default",
-        // Flagged stories carry their tag colour; the rest stay neutral
-        background: (t) => (posted ? postedTint(t.palette.mode, current ? 1.6 : 1) : tag ? tagTint(tag, t.palette.mode, current ? 1.6 : 1) : current ? t.palette.action.selected : "transparent"),
+        // Flagged stories carry their tag colour (a JNS story purple, a posted one green); the rest stay neutral
+        background: (t) => (posted ? postedTint(t.palette.mode, current ? 1.6 : 1) : jns ? jnsTint(t.palette.mode, current ? 1.6 : 1) : tag ? tagTint(tag, t.palette.mode, current ? 1.6 : 1) : current ? t.palette.action.selected : "transparent"),
         // The open story is outlined so it stays distinct from the tint
         boxShadow: (t) => (current ? `inset 0 0 0 2px ${t.palette.text.primary}` : "none"),
-        ...(pickable ? { "&:hover": { background: (t) => (posted ? postedTint(t.palette.mode, current ? 1.6 : 1.35) : tag ? tagTint(tag, t.palette.mode, current ? 1.6 : 1.35) : current ? t.palette.action.selected : t.palette.action.hover) } } : {}),
+        ...(pickable ? { "&:hover": { background: (t) => (posted ? postedTint(t.palette.mode, current ? 1.6 : 1.35) : jns ? jnsTint(t.palette.mode, current ? 1.6 : 1.35) : tag ? tagTint(tag, t.palette.mode, current ? 1.6 : 1.35) : current ? t.palette.action.selected : t.palette.action.hover) } } : {}),
         "&:focus-visible": { outline: "2px solid", outlineColor: "text.primary", outlineOffset: "2px" },
         ...(highlighted ? freshHighlightSx : {}),
       }}
     >
+      {jns && (
+        <Box
+          component="span"
+          aria-hidden
+          data-testid="jns-watermark"
+          // Bold, the reporter name's size, in the row's bottom-right corner (owner, 29 Nov 2026); a paper backing so a
+          // long place line running under it stays clean
+          sx={{ position: "absolute", right: 8, bottom: 7, px: 0.5, borderRadius: "3px", backgroundColor: "background.paper", fontSize: "0.625rem", fontWeight: 800, lineHeight: 1.4, letterSpacing: "0.04em", color: (t) => (t.palette.mode === "dark" ? "#ce93d8" : "#6a1b9a"), pointerEvents: "none", userSelect: "none" }}
+        >
+          JNS
+        </Box>
+      )}
       <Box sx={{ position: "relative", width: 52, height: 38, borderRadius: "4px", overflow: "hidden", backgroundColor: "#111" }}>
         {platform === "X (Twitter)" ? (
           <StoryThumb item={n} boxW={52} boxH={38} org={org} own={own} />
@@ -154,6 +168,11 @@ const FtpRow = React.memo(function FtpRow({ n, platform, list, current, status, 
           {tag && (
             <Box component="span" sx={srOnly}>
               {TAG_TINT[tag].label}
+            </Box>
+          )}
+          {jns && (
+            <Box component="span" sx={srOnly}>
+              JNS
             </Box>
           )}
           {fresh && <Box component="span" sx={{ px: 0.5, borderRadius: "3px", backgroundColor: "success.main", color: "#fff", fontWeight: 700 }}>NEW</Box>}
@@ -401,7 +420,7 @@ function FtpFeedPanel({
         </Box>
       </Box>
       <Box role="tablist" aria-label="Story priority" sx={{ display: "flex", gap: 0.75 }}>
-        {(Object.keys(TAG_TINT) as BreakingTag[]).map((tag) => {
+        {FEED_TAGS.map((tag) => {
           const on = tagTab === tag;
           return (
             <Box

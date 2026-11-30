@@ -2,6 +2,19 @@
 // (deskRules.test.ts): the queue's day key and date chip, the age dot, the post counter's colour, text size
 // steps, and which story comes next in the queue's order.
 
+/**
+ * The FTP feed's priority tabs: BIG Breaking only, the red Breaking tab is gone (owner, 29 Nov 2026). The server
+ * leaves the plain Breaking files out of every list the desk reads (lib/socia/queueDay: hidePlain).
+ */
+export const FEED_TAGS = ["big_breaking"] as const;
+
+/**
+ * A JNS story: JNS is a word of its file name ("BTN_RJ_BREAKING_2327_30SEPT_VT_CONTROL_JNS_BIG"), read by the backend
+ * into the file tags' `other`. The feed marks its row with a JNS watermark (owner, 29 Nov 2026); the card and the
+ * post never change.
+ */
+export const isJnsStory = (tags: { other?: readonly string[] | null } | null | undefined): boolean => !!tags?.other?.includes("JNS");
+
 // The desk works on India time whatever the browser's zone says: the server's ?day= is an IST day
 const IST_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
 
