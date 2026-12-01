@@ -134,7 +134,7 @@ function TextAreaEditor({ template, intro, saveLabel, cancelLabel, onCancel, onS
       canvas.height = Math.round(H * scale);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.drawImage(image, 0, 0, W, H);
-      // In the design's own face (Khand on BREAKING NEWS, owner, 1 Dec 2026)
+      // In the design's own face (Khand on बड़ी ख़बर, owner, 2 Dec 2026)
       paintCardText(ctx, layout, SAMPLE, W, H, template.slug);
     });
     return () => cancelAnimationFrame(frame);

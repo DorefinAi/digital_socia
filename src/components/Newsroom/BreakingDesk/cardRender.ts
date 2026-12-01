@@ -746,7 +746,7 @@ export const ORG_HEADLINE: Partial<CardTextStyle> = { font: ORG_CARD_FONT, box: 
 /** The headline's look after template defaults, then the operator's choices. */
 export function resolveHeadlineStyle(layout: CardLayout, tag: BreakingTag): ResolvedStyle {
   const accent = accentFor(layout, tag);
-  // The desk template's own face by its slug (templateFonts.orgCardFontFor: Khand on BREAKING NEWS, owner, 1 Dec 2026)
+  // The desk template's own face by its slug (templateFonts.orgCardFontFor: Khand on बड़ी ख़बर, owner, 2 Dec 2026)
   const base = layout.orgTemplate ? { ...ORG_HEADLINE, font: orgCardFontFor(layout.orgTemplate) } : templateById(layout.template).headline(accent, inkOn(accent));
   const style: ResolvedStyle = { ...TEXT_DEFAULTS, ...base, ...defined(layout.headlineStyle) };
   style.align = layout.align;
@@ -764,8 +764,8 @@ const ORG_DATE_LAYER = "org-date";
 
 /**
  * A text box's look after defaults, then its own choices. `orgTemplate` is the card's desk template (layout.orgTemplate):
- * on BREAKING NEWS a box on the old shared face takes the card's (Khand, the date excepted) and no text has a
- * shadow, a box saved without a shadow setting included (owner, 1 Dec 2026).
+ * on बड़ी ख़बर a box on the old shared face takes the card's (Khand, the date excepted). Shadows are as before on
+ * every design (owner, 2 Dec 2026: templateFonts.orgNoShadow is off).
  */
 export function resolveLayerStyle(layer: CardTextLayer, orgTemplate?: string | null): ResolvedStyle {
   const style: ResolvedStyle = { ...TEXT_DEFAULTS, shadow: 0.35, ...defined(layer.style) };

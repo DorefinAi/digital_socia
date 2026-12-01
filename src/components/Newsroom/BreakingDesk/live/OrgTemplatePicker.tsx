@@ -50,7 +50,7 @@ export function Thumb({ template, headline, body, label, ariaLabel }: { template
   }, [template.backgroundUrl]);
 
   const ready = image?.url === template.backgroundUrl ? image.img : null;
-  // The design's own face (Khand on BREAKING NEWS, owner, 1 Dec 2026)
+  // The design's own face (Khand on बड़ी ख़बर, owner, 2 Dec 2026)
   const slug = templateSlug(template);
   useEffect(() => {
     const canvas = canvasRef.current;

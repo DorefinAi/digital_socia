@@ -18,7 +18,7 @@ import { isTainted } from "./rgbPng";
  * Mardoto Bold is the cards' face (globals.css "SociaMardoto"); it has no Hindi letters, so those come from
  * Noto Sans Devanagari Bold ("SociaNotoDevanagari", bundled), as on the desk's posted cards (cardFace.ts).
  */
-// A desk template's own face by its slug (templateFonts.orgCardFontFor): Khand Bold on BREAKING NEWS (owner, 1 Dec
+// A desk template's own face by its slug (templateFonts.orgCardFontFor): Khand Bold on बड़ी ख़बर (owner, 2 Dec
 // 2026), Mardoto on every other design and on the operator's own background
 const family = (slug?: string) => `${slug ? fontById(orgCardFontFor(slug)).family : MARDOTO_FAMILY}, "Nirmala UI", sans-serif`;
 // Line pitch and the gap are cardFit's, shared with the editor's card (orgCanvas.ts)
@@ -90,7 +90,7 @@ export async function fontsReady() {
     document.fonts.load(`700 40px ${family()}`, sample),
     document.fonts.load(`400 40px ${family()}`, sample),
     document.fonts.load(dateFont(40), "Date:0123456789/"),
-    // Khand, the BREAKING NEWS card's face, so its words are not placed on a fallback either
+    // Khand, the बड़ी ख़बर card's face, so its words are not placed on a fallback either
     document.fonts.load(`700 40px ${family(REGULAR_TEMPLATE_SLUG)}`, sample),
   ]).catch(() => undefined);
   await document.fonts.ready;
@@ -299,7 +299,7 @@ export async function drawBackgroundCard(template: DrawableCardTemplate, backgro
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("This browser can't draw cards.");
   ctx.drawImage(image, 0, 0, W, H);
-  // The design's own font (Khand on BREAKING NEWS), as the editor and the thumbnails draw it (review, 1 Dec 2026)
+  // The design's own font (Khand on बड़ी ख़बर), as the editor and the thumbnails draw it (review, 1 Dec 2026)
   const fit = paintCardText(ctx, template.layout, words, W, H, templateSlug(template));
 
   const out = await encode(canvas, maxBytes);

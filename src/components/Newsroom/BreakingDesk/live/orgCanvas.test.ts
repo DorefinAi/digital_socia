@@ -257,7 +257,7 @@ test("the editor's date is stroked in its own colour as wide as the X card's (ca
   close((date.style.strokeWidth ?? 0) * 2, DATE_STROKE * date.size, "stroke width", 1e-9);
 });
 
-// ─── The BREAKING NEWS card's face and shadow (owner, 1 Dec 2026): Khand Bold, no text shadow; बड़ी ख़बर as it was ──
+// ─── The desk cards' faces (owner, 2 Dec 2026): बड़ी ख़बर in Khand Bold; BREAKING NEWS keeps Mardoto; shadows unchanged ──
 const DATED = { date: { x: 0.537, y: 0.186, w: 0.421, h: 0.052, color: "#000000", format: "Date:DD/MM/YYYY" } };
 const REGULAR: OrgCardTemplate = { ...T, slug: "breaking-square", label: "BREAKING NEWS", layout: { ...T.layout, ...DATED } };
 const BIG: OrgCardTemplate = { ...T, slug: "badi-khabar", label: "बड़ी ख़बर", width: 1080, height: 1350, layout: { ...T.layout, ...DATED } };
@@ -282,82 +282,68 @@ const measuredFonts = (run: () => void) => {
   return [...seen];
 };
 
-test("BREAKING NEWS: headline and story are Khand Bold, the date keeps its face, and no text has a shadow", () => {
-  const card = orgLayout(REGULAR, { headline: HEADLINE, body: STORY }, BASE);
-  const head = resolveHeadlineStyle(card, "breaking");
+test("बड़ी ख़बर: headline and story are Khand Bold, the date keeps its face", () => {
+  const card = orgLayout(BIG, { headline: HEADLINE, body: STORY }, BASE);
+  const head = resolveHeadlineStyle(card, "big_breaking");
   assert.equal(head.font, "khand");
   assert.equal(head.weight, 700);
-  assert.equal(head.shadow, 0);
   const body = resolveLayerStyle(layerOf(card, ORG_BODY_ID), card.orgTemplate);
   assert.equal(body.font, "khand");
   assert.equal(body.weight, 700);
-  assert.equal(body.shadow, 0);
-  const date = resolveLayerStyle(layerOf(card, ORG_DATE_ID), card.orgTemplate);
-  assert.equal(date.font, "mardoto", "the date keeps ORG_DATE_FONT");
-  assert.equal(date.shadow, 0);
+  assert.equal(resolveLayerStyle(layerOf(card, ORG_DATE_ID), card.orgTemplate).font, "mardoto", "the date keeps ORG_DATE_FONT");
   assert.deepEqual(orgFontsOf(card), { head: "khand", body: "khand", date: "mardoto", headWeight: undefined, bodyWeight: 700 });
 });
 
-test("BREAKING NEWS: the words are measured and fitted in Khand, as they are drawn", () => {
+test("बड़ी ख़बर is measured and fitted in Khand, as it is drawn; BREAKING NEWS in Mardoto", () => {
   // Words no earlier check measured, so orgCanvas's width cache has none of them
   const words = { headline: "Kota: fresh unmeasured heading", body: "Another unmeasured story about the river bridge works." };
-  const fonts = measuredFonts(() => orgLayout(REGULAR, words, BASE));
-  assert.ok(fonts.some((f) => f.startsWith("700 ") && f.includes("Khand")), `fit fonts: ${fonts.join(" | ")}`);
-  // The only faces measured besides Khand are the date's (Mardoto)
-  assert.ok(fonts.filter((f) => !f.includes("Khand")).every((f) => f.includes("SociaMardoto")), `other fonts: ${fonts.join(" | ")}`);
-  const big = measuredFonts(() => orgLayout(BIG, { headline: words.headline + " again", body: words.body + " Again." }, BASE));
-  assert.ok(big.length && big.every((f) => !f.includes("Khand") && f.includes("SociaMardoto")), `बड़ी ख़बर fit fonts: ${big.join(" | ")}`);
+  const big = measuredFonts(() => orgLayout(BIG, words, BASE));
+  assert.ok(big.some((f) => f.startsWith("700 ") && f.includes("Khand")), `बड़ी ख़बर fit fonts: ${big.join(" | ")}`);
+  const regular = measuredFonts(() => orgLayout(REGULAR, { headline: words.headline + " again", body: words.body + " Again." }, BASE));
+  assert.ok(regular.length && regular.every((f) => !f.includes("Khand") && f.includes("SociaMardoto")), `BREAKING NEWS fit fonts: ${regular.join(" | ")}`);
 });
 
-test("BREAKING NEWS: a card saved before 1 Dec (Mardoto in its story, shadows unset or set) draws in Khand with no shadow", () => {
+test("BREAKING NEWS is unchanged: Mardoto Bold, and its shadows as they were", () => {
   const card = orgLayout(REGULAR, { headline: HEADLINE, body: STORY }, BASE);
+  assert.equal(resolveHeadlineStyle(card, "breaking").font, "mardoto");
+  assert.equal(resolveLayerStyle(layerOf(card, ORG_BODY_ID), card.orgTemplate).font, "mardoto");
+  assert.deepEqual(orgFontsOf(card), { head: "mardoto", body: "mardoto", date: "mardoto", headWeight: undefined, bodyWeight: 700 });
+  const own = { id: "own", text: "LIVE", x: 0.5, y: 0.2, width: 0.4, size: 40, style: { weight: 700 } };
+  assert.equal(resolveLayerStyle(own, card.orgTemplate).shadow, 0.35);
+  assert.deepEqual(resolveLayerStyle(own, card.orgTemplate), resolveLayerStyle(own));
+  const shadowed: TemplateLayout = { ...card, headlineStyle: { shadow: 0.5 } };
+  assert.equal(resolveHeadlineStyle(shadowed, "breaking").shadow, 0.5);
+});
+
+test("बड़ी ख़बर: a card saved before (Mardoto in its story) draws in Khand; shadows are left as saved", () => {
+  const card = orgLayout(BIG, { headline: HEADLINE, body: STORY }, BASE);
   const old: TemplateLayout = {
     ...card,
     headlineStyle: { font: "mardoto", shadow: 0.5 },
-    layers: [
-      ...(card.layers ?? []).map((l) => (l.id === ORG_BODY_ID ? { ...l, style: { ...l.style, font: "mardoto", shadow: undefined } } : l)),
-      // An added text box saved with no shadow key, which on its own resolves to cardRender's 0.35
-      { id: "own", text: "LIVE", x: 0.5, y: 0.2, width: 0.4, size: 40, style: { font: "mardoto", weight: 700 } },
-    ],
+    layers: (card.layers ?? []).map((l) => (l.id === ORG_BODY_ID ? { ...l, style: { ...l.style, font: "mardoto" } } : l)),
   };
-  const head = resolveHeadlineStyle(old, "breaking");
+  const head = resolveHeadlineStyle(old, "big_breaking");
   assert.equal(head.font, "khand");
-  assert.equal(head.shadow, 0);
-  for (const id of [ORG_BODY_ID, ORG_DATE_ID, "own"]) assert.equal(resolveLayerStyle(layerOf(old, id), old.orgTemplate).shadow, 0, `${id} shadow`);
+  assert.equal(head.shadow, 0.5);
   assert.equal(resolveLayerStyle(layerOf(old, ORG_BODY_ID), old.orgTemplate).font, "khand");
-  assert.equal(resolveLayerStyle(layerOf(old, "own"), old.orgTemplate).font, "khand");
-  assert.equal(orgFontsOf(old).head, "khand");
-  assert.equal(orgFontsOf(old).body, "khand");
+  assert.deepEqual([orgFontsOf(old).head, orgFontsOf(old).body], ["khand", "khand"]);
 });
 
-test("BREAKING NEWS: a face the operator picks in the Text tab still wins", () => {
-  const card = orgLayout(REGULAR, { headline: HEADLINE, body: STORY }, BASE);
+test("बड़ी ख़बर: a face the operator picks in the Text tab still wins", () => {
+  const card = orgLayout(BIG, { headline: HEADLINE, body: STORY }, BASE);
   const picked: TemplateLayout = { ...card, headlineStyle: { font: "poppins" }, layers: (card.layers ?? []).map((l) => (l.id === ORG_BODY_ID ? { ...l, style: { ...l.style, font: "teko" } } : l)) };
-  assert.equal(resolveHeadlineStyle(picked, "breaking").font, "poppins");
+  assert.equal(resolveHeadlineStyle(picked, "big_breaking").font, "poppins");
   assert.equal(resolveLayerStyle(layerOf(picked, ORG_BODY_ID), picked.orgTemplate).font, "teko");
   assert.deepEqual([orgFontsOf(picked).head, orgFontsOf(picked).body], ["poppins", "teko"]);
 });
 
-test("बड़ी ख़बर is unchanged: Mardoto, and a box without a shadow setting keeps cardRender's default", () => {
-  const card = orgLayout(BIG, { headline: HEADLINE, body: STORY }, BASE);
-  assert.equal(resolveHeadlineStyle(card, "big_breaking").font, "mardoto");
-  assert.equal(resolveHeadlineStyle(card, "big_breaking").shadow, 0);
-  assert.equal(resolveLayerStyle(layerOf(card, ORG_BODY_ID), card.orgTemplate).font, "mardoto");
-  assert.equal(resolveLayerStyle(layerOf(card, ORG_DATE_ID), card.orgTemplate).font, "mardoto");
-  assert.deepEqual(orgFontsOf(card), { head: "mardoto", body: "mardoto", date: "mardoto", headWeight: undefined, bodyWeight: 700 });
-  const own = { id: "own", text: "LIVE", x: 0.5, y: 0.2, width: 0.4, size: 40, style: { weight: 700 } };
-  assert.equal(resolveLayerStyle(own, card.orgTemplate).shadow, 0.35);
-  assert.equal(resolveLayerStyle(own, card.orgTemplate).font, "noto");
-  assert.deepEqual(resolveLayerStyle(own, card.orgTemplate), resolveLayerStyle(own));
-});
-
 test("switching designs: BREAKING NEWS ⇄ बड़ी ख़बर takes each design's face, measured in it", () => {
-  const big = orgLayout(BIG, { headline: HEADLINE, body: STORY }, BASE);
-  const toRegular = switchOrgTemplate(big, BIG, REGULAR, STORY);
-  assert.equal(resolveHeadlineStyle(toRegular, "breaking").font, "khand");
-  assert.equal(resolveLayerStyle(layerOf(toRegular, ORG_BODY_ID), toRegular.orgTemplate).font, "khand");
-  assert.equal(orgFontsOf(big, REGULAR.slug).body, "khand", "measured in the new design's face");
-  const back = switchOrgTemplate(toRegular, REGULAR, BIG, STORY);
-  assert.equal(resolveHeadlineStyle(back, "big_breaking").font, "mardoto");
+  const regular = orgLayout(REGULAR, { headline: HEADLINE, body: STORY }, BASE);
+  const toBig = switchOrgTemplate(regular, REGULAR, BIG, STORY);
+  assert.equal(resolveHeadlineStyle(toBig, "big_breaking").font, "khand");
+  assert.equal(resolveLayerStyle(layerOf(toBig, ORG_BODY_ID), toBig.orgTemplate).font, "khand");
+  assert.equal(orgFontsOf(regular, BIG.slug).body, "khand", "measured in the new design's face");
+  const back = switchOrgTemplate(toBig, BIG, REGULAR, STORY);
+  assert.equal(resolveHeadlineStyle(back, "breaking").font, "mardoto");
   assert.equal(resolveLayerStyle(layerOf(back, ORG_BODY_ID), back.orgTemplate).font, "mardoto");
 });

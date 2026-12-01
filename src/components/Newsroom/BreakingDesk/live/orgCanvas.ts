@@ -115,7 +115,7 @@ const GAP = CARD_GAP_LINES;
 const SLACK_PX = 1;
 
 // Headline, story and date are Mardoto Bold (Hindi letters from Noto Sans Devanagari Bold), centred (the
-// headline's look is cardRender.ORG_HEADLINE). On BREAKING NEWS headline and story are Khand Bold: ORG_CARD_FONT
+// headline's look is cardRender.ORG_HEADLINE). On बड़ी ख़बर headline and story are Khand Bold: ORG_CARD_FONT
 // here stands for the template's own face (templateFonts.orgFace, owner, 1 Dec 2026), so a story moved to बड़ी ख़बर
 // is Mardoto there again
 export const BODY_STYLE: CardTextStyle = { font: ORG_CARD_FONT, weight: 700, align: "center", lineHeight: BODY_LINE, shadow: 0 };
@@ -208,8 +208,8 @@ export interface OrgFonts {
 
 /**
  * The faces a card's heading, story and date are drawn in on desk template `slug` (the card's own by default; the
- * one it is moving to when switched): an unset heading face is the template's (Khand on BREAKING NEWS, else
- * Mardoto), and the old shared face on BREAKING NEWS is Khand, as cardRender draws them (templateFonts.orgFace)
+ * one it is moving to when switched): an unset heading face is the template's (Khand on बड़ी ख़बर, else
+ * Mardoto), and the old shared face on बड़ी ख़बर is Khand, as cardRender draws them (templateFonts.orgFace)
  */
 export function orgFontsOf(layout: TemplateLayout, slug: string | undefined = layout.orgTemplate): OrgFonts {
   const body = layout.layers?.find((l) => l.id === ORG_BODY_ID);
@@ -629,7 +629,7 @@ export function switchOrgTemplate(layout: TemplateLayout, from: OrgCardTemplate 
   // Not on a desk template yet (a photo card): start a fresh one, keeping the operator's own text boxes
   if (!layout.orgTemplate || !from || !bodyLayer) return orgLayout(to, words, { ...layout, photoBox: layout.photoBox });
 
-  // Measured in the faces the words take on the new design (Khand on BREAKING NEWS, Mardoto on बड़ी ख़बर)
+  // Measured in the faces the words take on the new design (Khand on बड़ी ख़बर, Mardoto on BREAKING NEWS)
   const fresh = orgPlacement(to, words, orgFontsOf(layout, to.slug));
   const a = frameOf(from);
   const b = frameOf(to);
