@@ -1,6 +1,6 @@
 import { BreakingTag, CardLayout, CardTextLayer, CardTextStyle, MediaAdjust, TextAlign, TextAnimation, TextMotion } from "@/types/newsroom";
 import { CHANNEL } from "@/constants";
-import { ORG_CARD_FONT, fontById, nearestWeight } from "./templateFonts";
+import { ORG_CARD_FONT, fontById, nearestWeight, orgCardFontFor, orgFace, orgNoShadow } from "./templateFonts";
 import { CARD_LINE } from "./live/cardFit";
 import { lastLineWidth } from "./live/lastLine";
 
@@ -746,14 +746,34 @@ export const ORG_HEADLINE: Partial<CardTextStyle> = { font: ORG_CARD_FONT, box: 
 /** The headline's look after template defaults, then the operator's choices. */
 export function resolveHeadlineStyle(layout: CardLayout, tag: BreakingTag): ResolvedStyle {
   const accent = accentFor(layout, tag);
-  const base = layout.orgTemplate ? ORG_HEADLINE : templateById(layout.template).headline(accent, inkOn(accent));
+  // The desk template's own face by its slug (templateFonts.orgCardFontFor: Khand on BREAKING NEWS, owner, 1 Dec 2026)
+  const base = layout.orgTemplate ? { ...ORG_HEADLINE, font: orgCardFontFor(layout.orgTemplate) } : templateById(layout.template).headline(accent, inkOn(accent));
   const style: ResolvedStyle = { ...TEXT_DEFAULTS, ...base, ...defined(layout.headlineStyle) };
   style.align = layout.align;
   if (layout.color && layout.color !== "auto") style.color = layout.color;
+  if (layout.orgTemplate) {
+    // The operator's own pick of face wins; the old shared face on BREAKING NEWS takes the card's (templateFonts.orgFace)
+    style.font = orgFace(layout.orgTemplate, style.font) ?? style.font;
+    if (orgNoShadow(layout.orgTemplate)) style.shadow = 0;
+  }
   return style;
 }
 
-export const resolveLayerStyle = (layer: CardTextLayer): ResolvedStyle => ({ ...TEXT_DEFAULTS, shadow: 0.35, ...defined(layer.style) });
+/** The date box's id (orgCanvas.ORG_DATE_ID; orgCanvas imports this file, so it is spelled out here) */
+const ORG_DATE_LAYER = "org-date";
+
+/**
+ * A text box's look after defaults, then its own choices. `orgTemplate` is the card's desk template (layout.orgTemplate):
+ * on BREAKING NEWS a box on the old shared face takes the card's (Khand, the date excepted) and no text has a
+ * shadow, a box saved without a shadow setting included (owner, 1 Dec 2026).
+ */
+export function resolveLayerStyle(layer: CardTextLayer, orgTemplate?: string | null): ResolvedStyle {
+  const style: ResolvedStyle = { ...TEXT_DEFAULTS, shadow: 0.35, ...defined(layer.style) };
+  if (!orgTemplate) return style;
+  if (layer.id !== ORG_DATE_LAYER) style.font = orgFace(orgTemplate, layer.style.font) ?? style.font;
+  if (orgNoShadow(orgTemplate)) style.shadow = 0;
+  return style;
+}
 
 /** Layout changes that switch template; the words, crop and text boxes stay. */
 export function templatePatch(template: CardTemplate, format: TemplateFormat): Partial<CardLayout> {
@@ -788,7 +808,7 @@ export function mediaRectFor(layout: CardLayout, format: TemplateFormat, backdro
 
 /** Every font the card needs, as CSS font strings, so they can be loaded before painting. */
 export function fontsFor(layout: CardLayout, tag: BreakingTag): string[] {
-  const styles = [resolveHeadlineStyle(layout, tag), ...(layout.layers ?? []).map(resolveLayerStyle)];
+  const styles = [resolveHeadlineStyle(layout, tag), ...(layout.layers ?? []).map((l) => resolveLayerStyle(l, layout.orgTemplate))];
   return Array.from(new Set([...styles.map((s) => fontString(s, 40)), chrome(500, 40), chrome(600, 40), chrome(700, 40), chrome(800, 40)]));
 }
 
@@ -959,7 +979,7 @@ function drawWords(
     if (layer.hidden) continue;
     const motion = edited(`layer:${layer.id}`) ? undefined : motionAt(layer.motion, frame);
     if (motion === null) continue;
-    const style = resolveLayerStyle(layer);
+    const style = resolveLayerStyle(layer, layout.orgTemplate);
     const size = layer.size * u;
     const w = layer.width * W;
     const padX = style.box ? size * 0.4 : 0;

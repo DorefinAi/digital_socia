@@ -5,7 +5,7 @@
 import { CARD_CHOICES_TIDIED_EVENT } from "@/lib/browserTidy";
 import type { DrawableCardTemplate, OrgCardTemplate, UserCardTemplate } from "@/lib/socia/types";
 import type { BreakingTag } from "@/types/newsroom";
-import { fontsReady, istDate, paintCardText } from "./backgroundCard";
+import { fontsReady, istDate, paintCardText, templateSlug } from "./backgroundCard";
 import { templateImage } from "./orgCanvas";
 import { keyHash } from "./useBackgroundCard";
 import { CARD_DRAW_VERSION } from "./cardFit";
@@ -298,7 +298,7 @@ function draw(key: string, job: ThumbJob, img: HTMLImageElement) {
   // Text is laid out at the card's own size, exactly as the editor's card, and scaled down
   const scale = w / W;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  paintCardText(ctx, template.layout, { headline: job.headline, body: job.body }, W, H);
+  paintCardText(ctx, template.layout, { headline: job.headline, body: job.body }, W, H, templateSlug(template));
   busy.add(key);
   canvas.toBlob(
     (blob) => {

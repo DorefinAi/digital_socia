@@ -9,7 +9,7 @@ import type { CardTextLayer, CardTextStyle } from "@/types/newsroom";
 import type { DrawableCardTemplate, OrgCardTemplate } from "@/lib/socia/types";
 import type { TemplateLayout } from "../TemplateCanvas";
 import { type CardBackdrop, ORG_BASE_SIZE } from "../cardRender";
-import { ORG_CARD_FONT, ORG_DATE_FONT, fontById, nearestWeight } from "../templateFonts";
+import { ORG_CARD_FONT, ORG_DATE_FONT, fontById, nearestWeight, orgCardFontFor, orgFace } from "../templateFonts";
 import { apiFileUrl } from "./LiveDesk";
 import { fontsReady, istDate, loadImage } from "./backgroundCard";
 import { cardBodyText } from "../cardWords";
@@ -115,13 +115,15 @@ const GAP = CARD_GAP_LINES;
 const SLACK_PX = 1;
 
 // Headline, story and date are Mardoto Bold (Hindi letters from Noto Sans Devanagari Bold), centred (the
-// headline's look is cardRender.ORG_HEADLINE)
+// headline's look is cardRender.ORG_HEADLINE). On BREAKING NEWS headline and story are Khand Bold: ORG_CARD_FONT
+// here stands for the template's own face (templateFonts.orgFace, owner, 1 Dec 2026), so a story moved to बड़ी ख़बर
+// is Mardoto there again
 export const BODY_STYLE: CardTextStyle = { font: ORG_CARD_FONT, weight: 700, align: "center", lineHeight: BODY_LINE, shadow: 0 };
 // Line height 1: the date's box is one line tall (dateBox), and a taller line would make the
 // card shrink it to fit the box, smaller than backgroundCard.ts draws it
 const DATE_STYLE: CardTextStyle = { font: ORG_DATE_FONT, weight: 700, align: "center", lineHeight: 1, shadow: 0 };
-/** The fonts a fresh card on a desk template is measured and drawn with */
-const ORG_FONTS = { head: ORG_CARD_FONT, body: ORG_CARD_FONT, date: ORG_DATE_FONT };
+/** The fonts a fresh card on desk template `slug` is measured and drawn with */
+const orgFontsFor = (slug: string) => ({ head: orgCardFontFor(slug), body: orgCardFontFor(slug), date: ORG_DATE_FONT });
 
 type Words = { headline: string; body: string };
 type Frame = { W: number; H: number; u: number };
@@ -204,12 +206,16 @@ export interface OrgFonts {
   bodyWeight?: number;
 }
 
-/** The faces a card's heading, story and date are drawn in (an unset heading face is Mardoto on a desk template) */
-export function orgFontsOf(layout: TemplateLayout): OrgFonts {
+/**
+ * The faces a card's heading, story and date are drawn in on desk template `slug` (the card's own by default; the
+ * one it is moving to when switched): an unset heading face is the template's (Khand on BREAKING NEWS, else
+ * Mardoto), and the old shared face on BREAKING NEWS is Khand, as cardRender draws them (templateFonts.orgFace)
+ */
+export function orgFontsOf(layout: TemplateLayout, slug: string | undefined = layout.orgTemplate): OrgFonts {
   const body = layout.layers?.find((l) => l.id === ORG_BODY_ID);
   return {
-    head: layout.headlineStyle?.font ?? ORG_CARD_FONT,
-    body: body?.style.font,
+    head: orgFace(slug, layout.headlineStyle?.font ?? ORG_CARD_FONT),
+    body: orgFace(slug, body?.style.font),
     date: layout.layers?.find((l) => l.id === ORG_DATE_ID)?.style.font,
     headWeight: layout.headlineStyle?.weight,
     bodyWeight: body?.style.weight,
@@ -333,7 +339,7 @@ export const orgBodyText = (layout: TemplateLayout, fallback: string) => layout.
 export function orgLayout(t: OrgCardTemplate, words: Words, base: TemplateLayout): TemplateLayout {
   // The story as the desk's posts carry it: one paragraph of all its points (a fresh card, or Reset)
   words = { ...words, body: cardBodyText(words.body) };
-  const p = orgPlacement(t, words, ORG_FONTS);
+  const p = orgPlacement(t, words, orgFontsFor(t.slug));
   const own = (base.layers ?? []).filter((l) => l.id !== ORG_BODY_ID && l.id !== ORG_DATE_ID);
   const body: CardTextLayer = { id: ORG_BODY_ID, text: words.body, ...p.body, style: { ...BODY_STYLE, color: t.layout.body.color } };
   return {
@@ -623,7 +629,8 @@ export function switchOrgTemplate(layout: TemplateLayout, from: OrgCardTemplate 
   // Not on a desk template yet (a photo card): start a fresh one, keeping the operator's own text boxes
   if (!layout.orgTemplate || !from || !bodyLayer) return orgLayout(to, words, { ...layout, photoBox: layout.photoBox });
 
-  const fresh = orgPlacement(to, words, orgFontsOf(layout));
+  // Measured in the faces the words take on the new design (Khand on BREAKING NEWS, Mardoto on बड़ी ख़बर)
+  const fresh = orgPlacement(to, words, orgFontsOf(layout, to.slug));
   const a = frameOf(from);
   const b = frameOf(to);
   // A draft from before the one box that was arranged by hand keeps that spot, as one box

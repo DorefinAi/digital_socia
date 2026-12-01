@@ -4,9 +4,10 @@
 // size shrunk from fontMaxPx to fontMinPx until both fit. Pure canvas, no React.
 
 import type { DrawableCardTemplate, OrgCardTemplateLayout } from "@/lib/socia/types";
-import { MARDOTO_FAMILY } from "../templateFonts";
+import { MARDOTO_FAMILY, fontById, orgCardFontFor } from "../templateFonts";
 import { CARD_FACE_SAMPLE } from "../cardFace";
 import { cardBodyText } from "../cardWords";
+import { REGULAR_TEMPLATE_SLUG } from "./orgDefault";
 import { CARD_GAP_LINES, CARD_LINE, type PxRect, cardBlockTop, cardTextArea, largestFit } from "./cardFit";
 import { dateStrokePx, fitDate } from "./cardDate";
 import { lastLineWidth } from "./lastLine";
@@ -17,7 +18,9 @@ import { isTainted } from "./rgbPng";
  * Mardoto Bold is the cards' face (globals.css "SociaMardoto"); it has no Hindi letters, so those come from
  * Noto Sans Devanagari Bold ("SociaNotoDevanagari", bundled), as on the desk's posted cards (cardFace.ts).
  */
-const family = () => `${MARDOTO_FAMILY}, "Nirmala UI", sans-serif`;
+// A desk template's own face by its slug (templateFonts.orgCardFontFor): Khand Bold on BREAKING NEWS (owner, 1 Dec
+// 2026), Mardoto on every other design and on the operator's own background
+const family = (slug?: string) => `${slug ? fontById(orgCardFontFor(slug)).family : MARDOTO_FAMILY}, "Nirmala UI", sans-serif`;
 // Line pitch and the gap are cardFit's, shared with the editor's card (orgCanvas.ts)
 const LINE_HEIGHT = CARD_LINE;
 const GAP = CARD_GAP_LINES;
@@ -87,6 +90,8 @@ export async function fontsReady() {
     document.fonts.load(`700 40px ${family()}`, sample),
     document.fonts.load(`400 40px ${family()}`, sample),
     document.fonts.load(dateFont(40), "Date:0123456789/"),
+    // Khand, the BREAKING NEWS card's face, so its words are not placed on a fallback either
+    document.fonts.load(`700 40px ${family(REGULAR_TEMPLATE_SLUG)}`, sample),
   ]).catch(() => undefined);
   await document.fonts.ready;
 }
@@ -157,14 +162,14 @@ function withEllipsis(ctx: CanvasRenderingContext2D, line: string, maxWidth: num
 }
 
 /** `box` is the template's box in card px; the words wrap in its column and may hang over it (cardFit.cardTextArea) */
-function fitText(ctx: CanvasRenderingContext2D, headline: string, body: string, layout: OrgCardTemplateLayout, box: PxRect): Fitted {
+function fitText(ctx: CanvasRenderingContext2D, headline: string, body: string, layout: OrgCardTemplateLayout, box: PxRect, slug?: string): Fitted {
   const boxW = cardTextArea(box).w;
   const max = Math.max(6, layout.fontMinPx, layout.fontMaxPx);
   const min = Math.max(6, Math.min(layout.fontMinPx, layout.fontMaxPx));
   const measure = (size: number) => {
-    ctx.font = `700 ${size}px ${family()}`;
+    ctx.font = `700 ${size}px ${family(slug)}`;
     const h = wrap(ctx, headline, boxW);
-    ctx.font = `700 ${size}px ${family()}`;
+    ctx.font = `700 ${size}px ${family(slug)}`;
     const b = wrap(ctx, body, boxW);
     const lines = h.length + b.length + (h.length && b.length ? GAP : 0);
     return { size, headline: h, body: b, height: lines * size * LINE_HEIGHT, cut: false };
@@ -182,14 +187,14 @@ function fitText(ctx: CanvasRenderingContext2D, headline: string, body: string, 
   if (f.headline.length >= rows) {
     // The headline alone fills the box: cut it, and the body goes
     const kept = f.headline.slice(0, rows);
-    ctx.font = `700 ${min}px ${family()}`;
+    ctx.font = `700 ${min}px ${family(slug)}`;
     kept[kept.length - 1] = withEllipsis(ctx, kept[kept.length - 1], boxW);
     return { ...f, headline: kept, body: [], height: kept.length * lineH, cut: true };
   }
   const room = Math.floor((boxH - (f.headline.length + (f.headline.length ? GAP : 0)) * lineH) / lineH + 1e-6);
   const kept = f.body.slice(0, Math.max(0, room));
   if (kept.length) {
-    ctx.font = `700 ${min}px ${family()}`;
+    ctx.font = `700 ${min}px ${family(slug)}`;
     kept[kept.length - 1] = withEllipsis(ctx, kept[kept.length - 1], boxW);
   }
   const lines = f.headline.length + kept.length + (f.headline.length && kept.length ? GAP : 0);
@@ -207,6 +212,9 @@ const ENCODE_ERRORS: Record<"tainted" | "failed" | "too_big", string> = {
   too_big: "The card is over 5 MB even at half size. Use a simpler or smaller background in Templates, or design the card here instead.",
 };
 
+/** A drawable template's desk slug (org templates carry one; the operator's own background does not) */
+export const templateSlug = (t: DrawableCardTemplate): string | undefined => ("slug" in t && typeof t.slug === "string" ? t.slug : undefined);
+
 export interface CardWords {
   headline: string;
   body: string;
@@ -217,9 +225,9 @@ export interface CardWords {
 /**
  * Paints the words onto a background already drawn at W × H: the date in its slot (none when the layout
  * has `date: null`), then the headline and body in the box. Synchronous, so the Templates tab can repaint
- * its sample on every drag frame.
+ * its sample on every drag frame. `slug` is the desk template's, for its own face (none: Mardoto).
  */
-export function paintCardText(ctx: CanvasRenderingContext2D, layout: OrgCardTemplateLayout, words: CardWords, W: number, H: number): { fontPx: number; cut: boolean } {
+export function paintCardText(ctx: CanvasRenderingContext2D, layout: OrgCardTemplateLayout, words: CardWords, W: number, H: number, slug?: string): { fontPx: number; cut: boolean } {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
@@ -255,19 +263,19 @@ export function paintCardText(ctx: CanvasRenderingContext2D, layout: OrgCardTemp
   const headline = words.headline.replace(/\*\*/g, "").trim();
   // The points as one paragraph, as on the editor's card and the desk's posts
   const body = cardBodyText(words.body);
-  const fit = fitText(ctx, headline, body, layout, box);
+  const fit = fitText(ctx, headline, body, layout, box, slug);
   const area = cardTextArea(box, fit.size);
   const lineH = fit.size * LINE_HEIGHT;
   const cx = area.x + area.w / 2;
   let y = cardBlockTop(area, fit.height) + lineH / 2;
-  ctx.font = `700 ${fit.size}px ${family()}`;
+  ctx.font = `700 ${fit.size}px ${family(slug)}`;
   ctx.fillStyle = layout.headline.color;
   for (const line of fit.headline) {
     ctx.fillText(line, cx, y);
     y += lineH;
   }
   if (fit.headline.length && fit.body.length) y += GAP * lineH;
-  ctx.font = `700 ${fit.size}px ${family()}`;
+  ctx.font = `700 ${fit.size}px ${family(slug)}`;
   ctx.fillStyle = layout.body.color;
   for (const line of fit.body) {
     ctx.fillText(line, cx, y);
@@ -291,7 +299,8 @@ export async function drawBackgroundCard(template: DrawableCardTemplate, backgro
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("This browser can't draw cards.");
   ctx.drawImage(image, 0, 0, W, H);
-  const fit = paintCardText(ctx, template.layout, words, W, H);
+  // The design's own font (Khand on BREAKING NEWS), as the editor and the thumbnails draw it (review, 1 Dec 2026)
+  const fit = paintCardText(ctx, template.layout, words, W, H, templateSlug(template));
 
   const out = await encode(canvas, maxBytes);
   if ("error" in out) throw new Error(ENCODE_ERRORS[out.error]);

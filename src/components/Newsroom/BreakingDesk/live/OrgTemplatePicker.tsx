@@ -7,7 +7,7 @@ import React, { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Box, Button, Skeleton, Typography } from "@mui/material";
 import { ImageUp } from "lucide-react";
 import type { DrawableCardTemplate, OrgCardTemplate } from "@/lib/socia/types";
-import { fontsReady, paintCardText } from "./backgroundCard";
+import { fontsReady, paintCardText, templateSlug } from "./backgroundCard";
 import { templateImage } from "./orgCanvas";
 import { TemplateOptions, UploadTemplateDialog } from "./OrgTemplateManager";
 
@@ -50,6 +50,8 @@ export function Thumb({ template, headline, body, label, ariaLabel }: { template
   }, [template.backgroundUrl]);
 
   const ready = image?.url === template.backgroundUrl ? image.img : null;
+  // The design's own face (Khand on BREAKING NEWS, owner, 1 Dec 2026)
+  const slug = templateSlug(template);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !ready) return;
@@ -62,8 +64,8 @@ export function Thumb({ template, headline, body, label, ariaLabel }: { template
     if (!ctx) return;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.drawImage(ready, 0, 0, W, H);
-    paintCardText(ctx, template.layout, { headline: deferredHeadline, body: deferredBody }, W, H);
-  }, [ready, template.width, template.height, template.layout, deferredHeadline, deferredBody]);
+    paintCardText(ctx, template.layout, { headline: deferredHeadline, body: deferredBody }, W, H, slug);
+  }, [ready, slug, template.width, template.height, template.layout, deferredHeadline, deferredBody]);
 
   const ratio = `${template.width || 1} / ${template.height || 1}`;
   if (failed === template.backgroundUrl) {
