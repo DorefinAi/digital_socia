@@ -44,13 +44,14 @@ export function fmtSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / (1024 * 1024)))} MB`;
 }
 
-// " | Jaipur News", " | Rajasthan News" or the two-part " | Jodhpur | Rajasthan News" at the end of a line
-const LABEL_TAIL = /\s*\|\s*((?:[^|]{1,40}?\s*\|\s*)?Rajasthan News|[^|]*?\bNews)\s*$/u;
+// " | Jaipur News", " | Rajasthan News" or the two-part " | Jodhpur | Rajasthan News" at the end of a line; the desk
+// also types a danda for the bar ("… । Alwar News")
+const LABEL_TAIL = /\s*[|।]\s*((?:[^|।]{1,40}?\s*[|।]\s*)?Rajasthan News|[^|।]*?\bNews)\s*$/u;
 
 /** The channel label a title ends with ("Tonk News", "Jodhpur | Rajasthan News"), spaced as the desk writes it, or null */
 export function labelOf(line: string): string | null {
   const raw = line.match(LABEL_TAIL)?.[1]?.trim();
-  return raw ? raw.replace(/\s*\|\s*/g, " | ") : null;
+  return raw ? raw.replace(/\s*[|।]\s*/g, " | ") : null;
 }
 
 /** The title without its " | … News" ending */
@@ -84,6 +85,14 @@ export function applyPrefix(line: string, prefix: string | null, prefixes: reado
 export function buildTitle(headline: string, label: string | null, prefix: string | null = null, prefixes: readonly string[] = []): string {
   const all = prefix && !prefixes.includes(prefix) ? [...prefixes, prefix] : prefixes;
   return applyLabel(applyPrefix(headline.replace(/\s+/g, " ").trim(), prefix, all), label);
+}
+
+/**
+ * Line 1 as the desk first shows it. A heading the file name holds is the caption exactly as it is: no label added,
+ * nothing moved or repeated (owner, 1 Dec 2026). A headline written from the screen still ends in the channel label.
+ */
+export function line1For(headline: string, source: "file_name" | "screen" | null | undefined, channelLabel: string | null): string {
+  return source === "file_name" ? headline.trim() : buildTitle(headline, channelLabel);
 }
 
 /** Where a story is from, for the brand tag: Rajasthan, or outside it (Haryana, Bihar, ISRO…) */

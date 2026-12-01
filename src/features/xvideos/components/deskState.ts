@@ -3,7 +3,7 @@
 // its answer comes back as "clip/server"; in the demo nothing is sent.
 
 import type { XvClip, XvSavedDraft } from "../data/xVideosData";
-import { STANDARD_PREFIXES, brandTagFor, buildTitle, labelOf } from "./xvTitle";
+import { STANDARD_PREFIXES, brandTagFor, labelOf, line1For } from "./xvTitle";
 
 /** Where line 1 of the tweet came from, for the source chip */
 export type TitleSource = { kind: "suggested" } | { kind: "said"; at: number } | { kind: "screen"; at: number } | { kind: "typed" };
@@ -111,7 +111,8 @@ export function initialDraft(clip: XvClip): XvDraft {
 export function suggestedDraft(clip: XvClip): XvDraft {
   const headline = clip.headline ?? clip.suggestedHeadline ?? "";
   return {
-    title: headline ? buildTitle(headline, clip.channelLabel) : "",
+    // A headline the desk confirmed (demo) is built as before; the backend's suggestion says where it came from
+    title: headline ? line1For(headline, clip.headline ? null : clip.headlineSource, clip.channelLabel) : "",
     source: { kind: "suggested" },
     brandOn: true,
     hashtags: clip.hashtags.map((t) => ({ value: t.value, on: t.on })),

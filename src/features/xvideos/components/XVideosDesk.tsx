@@ -18,11 +18,11 @@ import VolumeStrip from "../../../components/Newsroom/BreakingDesk/VolumeStrip";
 import { isTextEntryTarget } from "../../../components/Newsroom/BreakingDesk/video/keymap";
 import { XV_COLORS } from "./ClipFrame";
 import { deskReducer, draftOf, type DeskState } from "./deskState";
-import { RejectClipDialog, UndoBar } from "./PostFlow";
-import { treeOrder } from "./SourcePanels";
+import { RejectClipDialog } from "./PostFlow";
+import { ClipTreeList } from "./SourcePanels";
+import { ClipDetails, ClipIcons, headlineToCheck, useXvView, viewOrder, ViewSwitch, type XvSort } from "./ClipViews";
 import VideoEditor from "./VideoEditor";
-import { VideoPostedList, VideoQueueList, VideoRejectedList, xvRowId } from "./VideoQueue";
-import { checkClip } from "./xvTitle";
+import { VideoPostedList, VideoRejectedList, xvRowId } from "./VideoQueue";
 import { useXvClipDetail, useXvFolders, useXvLive } from "./useXvLive";
 import { useXvActions } from "./useXvActions";
 import DayPicker from "./DayPicker";
@@ -37,7 +37,7 @@ const subscribeNothing = () => () => undefined;
 /** False on the server and in the first client render: the demo's times are relative to the browser's clock */
 const useMounted = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
 
-const needsCheck = (c: XvClip, trim?: { start: number; end: number }) => c.readingProgress !== undefined || checkClip(c, trim).length > 0;
+const needsCheck = (c: XvClip) => c.status !== "posted" && (c.readingProgress !== undefined || headlineToCheck(c) || !!c.fileNote);
 
 export default function XVideosDesk() {
   const mounted = useMounted();
@@ -84,6 +84,10 @@ function Desk() {
   const [rejecting, setRejecting] = useState<XvClip | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
+  const [view, setView] = useXvView("xv.view");
+  const [sort, setSort] = useState<XvSort>({ key: "time", down: true });
+  const [panelView, setPanelView] = useXvView("xv.panelView");
+  const [panelSort, setPanelSort] = useState<XvSort>({ key: "time", down: true });
   const lastOpened = useRef<string | null>(null);
 
   const todayFolder = days.folders?.today;
@@ -121,14 +125,13 @@ function Desk() {
     return () => clearInterval(t);
   }, []);
 
-  const { clips, drafts, undo } = state;
+  const { clips, drafts } = state;
   const byId = useMemo(() => new Map(clips.map((c) => [c.id, c])), [clips]);
-  const trims = useMemo(() => Object.fromEntries(Object.entries(drafts).map(([id, d]) => [id, d.trim])), [drafts]);
-  const savedTitles = useMemo(() => Object.fromEntries(Object.entries(drafts).filter(([, d]) => d.savedAt).map(([id, d]) => [id, d.title])), [drafts]);
-  const scheduled = useMemo(() => Object.fromEntries(Object.entries(drafts).map(([id, d]) => [id, d.scheduledAt])), [drafts]);
 
   const newClips = useMemo(() => clips.filter((c) => c.status === "new").toSorted((a, b) => b.receivedAt.localeCompare(a.receivedAt)), [clips]);
   const postedClips = useMemo(() => clips.filter((c) => c.status === "posted").toSorted((a, b) => (b.postedAt ?? "").localeCompare(a.postedAt ?? "")), [clips]);
+  // The first tab's list: what is to post, and what has been posted, each staying where it was (green, tagged)
+  const deskClips = useMemo(() => clips.filter((c) => c.status === "new" || c.status === "posted").toSorted((a, b) => b.receivedAt.localeCompare(a.receivedAt)), [clips]);
   const rejectedClips = useMemo(() => clips.filter((c) => c.status === "rejected"), [clips]);
 
   const q = query.trim().toLowerCase();
@@ -136,12 +139,15 @@ function Desk() {
     (c: XvClip) => !q || [c.fileName, c.district, c.innerFolder ?? "", c.topic ?? "", c.headline ?? "", c.suggestedHeadline ?? "", drafts[c.id]?.title ?? ""].some((s) => s.toLowerCase().includes(q)),
     [q, drafts],
   );
-  const searched = useMemo(() => newClips.filter((c) => matches(c) && (!onlyChecks || needsCheck(c, trims[c.id]))), [newClips, matches, onlyChecks, trims]);
+  const searched = useMemo(() => deskClips.filter((c) => matches(c) && (!onlyChecks || needsCheck(c))), [deskClips, matches, onlyChecks]);
   const visibleNew = useMemo(() => (kind === "all" ? searched : searched.filter((c) => c.kind === kind)), [searched, kind]);
   const visiblePosted = useMemo(() => postedClips.filter(matches), [postedClips, matches]);
   const visibleRejected = useMemo(() => rejectedClips.filter(matches), [rejectedClips, matches]);
 
-  const focused = focusedId && visibleNew.some((c) => c.id === focusedId) ? focusedId : (visibleNew[0]?.id ?? null);
+  // The New list as the chosen view draws it: what J / K walk, and its first row is selected until the desk picks one
+  const listedNew = useMemo(() => viewOrder(visibleNew, view, sort), [view, sort, visibleNew]);
+  // Until the desk picks one, the first clip still to post is selected
+  const focused = focusedId && visibleNew.some((c) => c.id === focusedId) ? focusedId : ((listedNew.find((c) => c.status === "new") ?? listedNew[0])?.id ?? null);
   // Today's folder, or another day the desk picked (the stats then count that day; X's daily volume stays today's)
   const viewingToday = live.mode === "demo" || !state.day || state.day === today;
   // The list for the shown day is still on its way (first load, or another day just picked)
@@ -155,10 +161,10 @@ function Desk() {
   const postedToday = viewingToday ? postedShown : (findDay(days.folders, today)?.done ?? 0);
   const shownDayText = state.day && !viewingToday ? dayLabel(state.day) : "today";
   const shownFolder = findDay(days.folders, state.day);
-  const emptyDayHint = shownFolder && !shownFolder.clips ? "No videos in this day's folder." : "Every video of this day's folder is posted or rejected.";
+  const emptyDayHint = shownFolder && !shownFolder.clips ? "No videos in this day's folder." : "Every video of this day's folder is rejected.";
   const stats = [
     { label: "To post", value: newClips.length, tone: "text.secondary" },
-    { label: "Needs check", value: newClips.filter((c) => needsCheck(c, trims[c.id])).length, tone: XV_COLORS.orange },
+    { label: "Needs check", value: newClips.filter(needsCheck).length, tone: XV_COLORS.orange },
     { label: viewingToday ? "Posted today" : `Posted on ${shownDayText}`, value: postedShown, tone: "success.main" },
   ];
 
@@ -166,7 +172,7 @@ function Desk() {
   const acted = state.acted;
   const askReject = useCallback(
     (clip: XvClip) => {
-      if (!acted?.[clip.id]?.pending) setRejecting(clip);
+      if (clip.status !== "posted" && !acted?.[clip.id]?.pending) setRejecting(clip);
     },
     [acted],
   );
@@ -180,6 +186,11 @@ function Desk() {
     },
     [visibleNew],
   );
+
+  const pickRow = (id: string) => {
+    const clip = byId.get(id);
+    if (clip) openClip(clip);
+  };
 
   const closeEditor = useCallback(() => {
     setOpen(null);
@@ -200,49 +211,40 @@ function Desk() {
       if (el?.closest(".MuiDialog-root, .MuiPopover-root")) return;
       // Arrow keys keep scrolling the page unless focus is already on a row
       if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !el?.closest('[id^="xv-row-"]')) return;
-      const i = visibleNew.findIndex((c) => c.id === focused);
+      // A row inside a closed folder is not on screen: the keys neither land on it nor act on it
+      const shown = listedNew.filter((c) => document.getElementById(xvRowId(c.id)));
+      const i = shown.findIndex((c) => c.id === focused);
       const k = e.key.toLowerCase();
       let next = -1;
-      if (k === "j" || e.key === "ArrowDown") next = Math.min(visibleNew.length - 1, i + 1);
+      if (k === "j" || e.key === "ArrowDown") next = Math.min(shown.length - 1, i + 1);
       else if (k === "k" || e.key === "ArrowUp") next = Math.max(0, i - 1);
       else if (e.key === "Enter" && i >= 0 && !el?.closest?.("button, a")) {
         e.preventDefault();
-        openClip(visibleNew[i]);
+        openClip(shown[i]);
         return;
       } else if (k === "r" && i >= 0) {
         e.preventDefault();
-        askReject(visibleNew[i]);
+        askReject(shown[i]);
         return;
       } else return;
       e.preventDefault();
-      if (next >= 0 && visibleNew[next]) {
-        setFocusedId(visibleNew[next].id);
-        document.getElementById(xvRowId(visibleNew[next].id))?.focus();
+      if (next >= 0 && shown[next]) {
+        setFocusedId(shown[next].id);
+        document.getElementById(xvRowId(shown[next].id))?.focus();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, tab, visibleNew, focused, openClip, askReject, rejecting, filtersAt, keysOpen]);
+  }, [open, tab, listedNew, focused, openClip, askReject, rejecting, filtersAt, keysOpen]);
 
   const editorClip = open ? byId.get(open.id) : undefined;
   // Prev/Next skip clips that left New (posted or rejected), except the one open
-  // In the Clips tree's order, so J / K go down the list the editor sees
-  const navClips = useMemo(() => (open ? treeOrder(open.nav.map((id) => byId.get(id)).filter((c): c is XvClip => !!c && (c.status === "new" || c.id === open.id))) : []), [open, byId]);
-  const navIndex = editorClip ? navClips.findIndex((c) => c.id === editorClip.id) : -1;
-
-  const sendUndo = actions.undo;
-  const onUndo = useCallback(
-    (id: string) => {
-      // Shown only when it went to the backend (not while the post's own answer is still on its way)
-      // (sendUndo marks the clip first, so a refusal can put it back)
-      if (sendUndo(id)) dispatch({ type: "clip/undo", id });
-    },
-    [sendUndo],
+  // In the order the editor's Clips panel draws them, so J / K go down the list the editor sees
+  const navClips = useMemo(
+    () => (open ? viewOrder(open.nav.map((id) => byId.get(id)).filter((c): c is XvClip => !!c && (c.status === "new" || c.status === "posted" || c.id === open.id)), panelView, panelSort) : []),
+    [open, byId, panelView, panelSort],
   );
-  const onUndoExpire = useCallback((n: number) => dispatch({ type: "undo/expire", now: n }), []);
-  const undoUntil = useMemo(() => Object.fromEntries(undo.map((u) => [u.clipId, u.until])), [undo]);
-  // Entries of other days are kept for when the desk goes back; the bar shows the shown day's
-  const shownUndo = useMemo(() => undo.filter((u) => byId.has(u.clipId)), [undo, byId]);
+  const navIndex = editorClip ? navClips.findIndex((c) => c.id === editorClip.id) : -1;
 
   const counts = { all: searched.length, live: searched.filter((c) => c.kind === "live").length, clip: searched.filter((c) => c.kind === "clip").length };
   const narrowed = !!q || onlyChecks || kind !== "all";
@@ -265,7 +267,7 @@ function Desk() {
               Clip Draft
             </Typography>
           </Box>
-          <Typography sx={{ fontSize: "0.75rem", color: "text.secondary", mt: 0.25 }}>This dashboard is linked with the live clips folder. Click on Open, pick the title from the clip and click on &quot;Copy &amp; Mark Posted&quot;.</Typography>
+          <Typography sx={{ fontSize: "0.75rem", color: "text.secondary", mt: 0.25 }}>This dashboard is linked with the live clips folder. Click a clip to open it, pick the title from the clip and click on &quot;Copy &amp; Mark Posted&quot;.</Typography>
         </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, flexWrap: "wrap" }}>
           <DayPicker folders={days.folders} today={today} day={state.day} loading={listLoading && !listFailed} error={days.error} onPick={pickDay} onOpen={days.refresh} />
@@ -359,6 +361,7 @@ function Desk() {
               ))}
             </Box>
           )}
+          {tab === "new" && <ViewSwitch view={view} onChange={setView} />}
           <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, height: 34, px: 1.25, flex: { xs: 1, md: "0 0 220px" }, minWidth: 160, border: "1px solid", borderColor: "divider", borderRadius: "8px", backgroundColor: "background.paper", "&:focus-within": { borderColor: "text.primary" } }}>
             <Search size={14} aria-hidden />
             <InputBase value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" inputProps={{ "aria-label": "Search clips" }} sx={{ flex: 1, fontSize: "0.8125rem" }} />
@@ -374,7 +377,7 @@ function Desk() {
           <Menu anchorEl={filtersAt} open={!!filtersAt} onClose={() => setFiltersAt(null)}>
             <MenuItem onClick={() => setOnlyChecks((v) => !v)} role="menuitemcheckbox" aria-checked={onlyChecks}>
               <Checkbox size="small" checked={onlyChecks} tabIndex={-1} sx={{ p: 0.5, mr: 1 }} />
-              <ListItemText primary="Needs check only" secondary="Over X's limit or still being read" />
+              <ListItemText primary="Needs check only" secondary="A warning, a headline to check, or still being read" />
             </MenuItem>
           </Menu>
         </Box>
@@ -405,10 +408,29 @@ function Desk() {
       {!hideLists &&
         tab === "new" &&
         (visibleNew.length ? (
-          <VideoQueueList clips={visibleNew} focusedId={focused} now={now} savedTitles={savedTitles} scheduled={scheduled} trims={trims} onFocus={setFocusedId} onOpen={openClip} onReject={askReject} />
+          view === "tree" ? (
+            <ClipTreeList
+              clips={visibleNew}
+              currentId={focused}
+              rowId={xvRowId}
+              onRowFocus={setFocusedId}
+              onPick={pickRow}
+              note={(c) =>
+                c.heldBy && !c.heldByMe ? (
+                  <Box component="span" sx={{ color: "#1A5FB4", fontWeight: 700 }}>
+                    {c.heldBy} is editing
+                  </Box>
+                ) : null
+              }
+            />
+          ) : view === "icons" ? (
+            <ClipIcons clips={visibleNew} currentId={focused} rowId={xvRowId} onRowFocus={setFocusedId} onPick={pickRow} />
+          ) : (
+            <ClipDetails clips={visibleNew} currentId={focused} rowId={xvRowId} onRowFocus={setFocusedId} onPick={pickRow} sort={sort} onSort={setSort} />
+          )
         ) : (
           <EmptyState
-            title={narrowed ? "No clip matches." : viewingToday ? "No new clips." : `No new clips on ${shownDayText}.`}
+            title={narrowed ? "No clip matches." : viewingToday ? "No clips yet." : `No clips on ${shownDayText}.`}
             hint={
               narrowed
                 ? "Clear the search or the filters to see the rest."
@@ -439,7 +461,6 @@ function Desk() {
           <VideoPostedList
             clips={visiblePosted}
             now={now}
-            undoUntil={undoUntil}
             copiedId={copiedId}
             onCopy={async (c) => {
               try {
@@ -450,7 +471,6 @@ function Desk() {
                 window.alert("The browser blocked the clipboard. Open the clip and copy the text by hand.");
               }
             }}
-            onUndo={(c) => onUndo(c.id)}
           />
         ) : (
           <EmptyState title={q ? "No posted clip matches." : viewingToday ? "Nothing posted yet today." : `Nothing posted on ${shownDayText}.`} hint="Clips land here when someone presses Copy & Mark Posted." />
@@ -488,10 +508,10 @@ function Desk() {
           clip={editorClip}
           draft={draftOf(state, editorClip)}
           navClips={navClips}
+          panel={{ view: panelView, onView: setPanelView, sort: panelSort, onSort: setPanelSort }}
           prevId={navIndex > 0 ? navClips[navIndex - 1].id : null}
           nextId={navIndex >= 0 && navIndex < navClips.length - 1 ? navClips[navIndex + 1].id : null}
           postedToday={postedToday}
-          undo={shownUndo}
           live={live.mode === "api"}
           sending={!!state.acted?.[editorClip.id]?.pending}
           error={actions.error}
@@ -517,11 +537,8 @@ function Desk() {
             if (next && next.id !== editorClip.id) setOpen((o) => (o ? { ...o, id: next.id } : o));
             else closeEditor();
           }}
-          onUndo={onUndo}
-          onUndoExpire={onUndoExpire}
         />
       )}
-      {!editorClip && <UndoBar entries={shownUndo} onUndo={onUndo} onExpire={onUndoExpire} />}
     </Box>
   );
 }

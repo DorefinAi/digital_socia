@@ -18,9 +18,11 @@ import { StudioModal } from "../../../components/Newsroom/BreakingDesk/video/pan
 import { XIcon } from "@/components/leftNavigation/aiContentPlatforms";
 import { ClipFrame, XV_COLORS, isVertical } from "./ClipFrame";
 import ClipStage from "./ClipStage";
-import { draftBrand, prefixesFor, suggestedDraft, type UndoEntry, type XvDraft } from "./deskState";
-import { ReadyForXDialog, RejectClipDialog, UndoBar } from "./PostFlow";
-import { ClipsPanel, TranscriptPanel } from "./SourcePanels";
+import { draftBrand, prefixesFor, suggestedDraft, type XvDraft } from "./deskState";
+import { ClipsPanel, type XvPanelView } from "./ClipViews";
+import { downloadClip, RejectClipDialog } from "./PostFlow";
+import PostStatus, { type XvPostState } from "./PostStatus";
+import { TranscriptPanel } from "./SourcePanels";
 import TweetPanel from "./TweetPanel";
 import { useXvHold } from "./useXvHold";
 import { useClipPlayer } from "./useClipPlayer";
@@ -57,10 +59,11 @@ interface EditorProps {
   draft: XvDraft;
   /** The clips Prev/Next and the Clips panel move through (the list as it was when the editor opened) */
   navClips: XvClip[];
+  /** The Clips panel's view, held by the desk so it stays from clip to clip */
+  panel: XvPanelView;
   prevId: string | null;
   nextId: string | null;
   postedToday: number;
-  undo: UndoEntry[];
   onPatch: (patch: Partial<XvDraft>) => void;
   onGo: (id: string) => void;
   onClose: () => void;
@@ -75,8 +78,6 @@ interface EditorProps {
   onClearError: () => void;
   onHeld: (clip: XvClip) => void;
   onReject: (reason: string) => void;
-  onUndo: (clipId: string) => void;
-  onUndoExpire: (now: number) => void;
 }
 
 /**
@@ -96,7 +97,6 @@ export default function VideoEditor(props: EditorProps) {
       slotProps={{ paper: { sx: { borderRadius: 0, backgroundImage: "none", backgroundColor: "#F8F9FA", overflow: "hidden" } } }}
     >
       <EditorBody key={props.clip.id} {...props} tookOver={!!tookOver[props.clip.id]} onTakeOver={() => setTookOver((m) => ({ ...m, [props.clip.id]: true }))} />
-      <UndoBar entries={props.undo} onUndo={props.onUndo} onExpire={props.onUndoExpire} />
     </Dialog>
   );
 }
@@ -104,11 +104,14 @@ export default function VideoEditor(props: EditorProps) {
 
 /** TV cuts open on one black frame (the bulletin fade-in); the studio starts the cut just after it (25 of the 26 real clips) */
 const TV_LEAD_IN = 0.1;
-function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, sending, error, onClearError, onHeld, onPatch, onGo, onClose, onPost, onReject, tookOver, onTakeOver }: EditorProps & { tookOver: boolean; onTakeOver: () => void }) {
+function EditorBody({ clip, draft, navClips, panel, prevId, nextId, postedToday, live, sending, error, onClearError, onHeld, onPatch, onGo, onClose, onPost, onReject, tookOver, onTakeOver }: EditorProps & { tookOver: boolean; onTakeOver: () => void }) {
   // Opens on the folder's clip list; the speech is one click away
   const [tab, setTab] = useState<SideTab>("clips");
   const [notice, setNotice] = useState<string | null>(null);
-  const [ready, setReady] = useState<{ copied: boolean; text: string; state: "saving" | "posted" | "failed"; why?: string } | null>(null);
+  // Copy & Mark Posted: where it has got to
+  const [ready, setReady] = useState<XvPostState | null>(null);
+  // Prev / Next wait for the backend's answer, so a refusal is read on the clip it is about
+  const saving = ready?.state === "saving";
   const [rejecting, setRejecting] = useState(false);
   const [preview, setPreview] = useState(false);
   const [studio, setStudio] = useState(false);
@@ -146,7 +149,7 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, 
           : length > X_LIMIT
             ? `${length - X_LIMIT} over X's limit`
             : null;
-  const anyDialog = !!ready || rejecting || preview || studio || !!scheduleAt;
+  const anyDialog = rejecting || preview || studio || !!scheduleAt;
 
   const applyLine = useCallback(
     (raw: string, source: XvDraft["source"]) => {
@@ -175,6 +178,8 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, 
     setReady({ copied: ok, text, state: "saving" });
     player.pause();
     const why = await onPost(text);
+    // The video comes down only once the post is taken: a refused one is not for X
+    if (!why) downloadClip(clip);
     setReady((r) => (r ? { ...r, state: why ? "failed" : "posted", why: why ?? undefined } : r));
   };
 
@@ -191,8 +196,8 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, 
       const target = e.target as HTMLElement | null;
       const onControl = !!target?.closest?.('button, a, [role="slider"], [role="option"], input');
       const k = e.key.toLowerCase();
-      if (k === "j" && nextId) onGo(nextId);
-      else if (k === "k" && prevId) onGo(prevId);
+      if (k === "j" && nextId && !saving) onGo(nextId);
+      else if (k === "k" && prevId && !saving) onGo(prevId);
       else if (k === "l" || (e.key === " " && !onControl)) player.toggle();
       else if (k === "u") {
         if (playingLine >= 0) pickTranscript(clip.transcript[playingLine]);
@@ -202,7 +207,7 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [anyDialog, nextId, prevId, onGo, onClose, player, clip, playingLine, pickTranscript]);
+  }, [anyDialog, saving, nextId, prevId, onGo, onClose, player, clip, playingLine, pickTranscript]);
 
 
   return (
@@ -216,13 +221,13 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, 
               Desk
             </Box>
           </Button>
-          <Button onClick={() => prevId && onGo(prevId)} disabled={!prevId} aria-label="Previous clip (K)" aria-keyshortcuts="K" sx={chromeBtnSx}>
+          <Button onClick={() => prevId && onGo(prevId)} disabled={!prevId || saving} aria-label="Previous clip (K)" aria-keyshortcuts="K" sx={chromeBtnSx}>
             <ChevronLeft size={15} />
             <Box component="span" sx={{ display: { xs: "none", md: "inline" } }}>
               Prev (K)
             </Box>
           </Button>
-          <Button onClick={() => nextId && onGo(nextId)} disabled={!nextId} aria-label="Next clip (J)" aria-keyshortcuts="J" sx={chromeBtnSx}>
+          <Button onClick={() => nextId && onGo(nextId)} disabled={!nextId || saving} aria-label="Next clip (J)" aria-keyshortcuts="J" sx={chromeBtnSx}>
             <Box component="span" sx={{ display: { xs: "none", md: "inline" } }}>
               Next (J)
             </Box>
@@ -247,7 +252,7 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, 
               </Box>
             </Button>
           </Tooltip>
-          <Tooltip title={blockReason ?? "Copy the post and move the clip to Posted"}>
+          <Tooltip title={blockReason ?? "Copy the post, move the clip to Posted and download the video"}>
             <span>
               <Button onClick={() => void copyAndPost()} disabled={!!blockReason} sx={cmpSx}>
                 {posted ? <Check size={15} /> : <ClipboardCheck size={15} />}
@@ -296,7 +301,7 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, 
           {/* Clip panel */}
           <Box id="xv-editor-clip-panel" role="tabpanel" component="section" aria-label="From the clip" sx={{ order: { xs: 4, lg: 0 }, flexShrink: 0, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", height: { xs: 440, lg: "auto" }, backgroundColor: "background.paper", borderRight: { lg: "1px solid" }, borderColor: "divider", ...(leftFolded && (wide ? foldedPanelSx : { display: "none" })) }}>
             {tab === "said" && <TranscriptPanel clip={clip} playing={playingLine} usedAt={draft.source.kind === "said" ? draft.source.at : null} onSeek={player.seek} onUse={pickTranscript} />}
-            {tab === "clips" && <ClipsPanel clips={navClips} currentId={clip.id} onPick={onGo} />}
+            {tab === "clips" && <ClipsPanel clips={navClips} currentId={clip.id} onPick={(id) => !saving && onGo(id)} {...panel} />}
           </Box>
 
           {/* Stage */}
@@ -326,11 +331,15 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, 
                 {error.text}
               </Alert>
             )}
-            {posted && (
-              <Alert severity="success" sx={{ width: "100%", maxWidth: 820, borderRadius: "8px", fontSize: "0.8125rem" }}>
-                Marked posted. Undo from the bar at the bottom within 5 minutes.
-              </Alert>
-            )}
+            <PostStatus
+              status={ready}
+              posted={posted}
+              onCopyAgain={async () => {
+                const ok = await copy(ready?.text ?? text);
+                setReady((r) => (r ? { ...r, copied: ok } : r));
+              }}
+              onDownloadAgain={() => downloadClip(clip)}
+            />
             <ClipStage
               clip={clip}
               player={player}
@@ -409,28 +418,6 @@ function EditorBody({ clip, draft, navClips, prevId, nextId, postedToday, live, 
           <XPostPreview text={text} used={length} media={<ClipFrame id={clip.id} src={clip.src} fileName={clip.fileName} image={clip.poster} showMissing sx={isVertical(clip) ? { aspectRatio: "4 / 5" } : undefined} />} />
         </Box>
       </Dialog>
-
-      <ReadyForXDialog
-        open={!!ready}
-        clip={clip}
-        text={ready?.text ?? text}
-        copied={!!ready?.copied}
-        state={ready?.state ?? "saving"}
-        why={ready?.why}
-        hasNext={!!nextId}
-        onCopyAgain={async () => {
-          const ok = await copy(ready?.text ?? text);
-          setReady((r) => (r ? { ...r, copied: ok } : r));
-        }}
-        onNext={() => {
-          setReady(null);
-          if (nextId) onGo(nextId);
-        }}
-        onDone={() => {
-          setReady(null);
-          onClose();
-        }}
-      />
 
       <RejectClipDialog
         clip={rejecting ? clip : null}

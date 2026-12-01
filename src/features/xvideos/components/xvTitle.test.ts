@@ -14,6 +14,7 @@ import {
   cleanTag,
   composeTweet,
   fitTitle,
+  line1For,
   fmtClock,
   fmtDuration,
   issueLabel,
@@ -153,4 +154,27 @@ test("formats times and finds the line playing", () => {
   assert.equal(lineAt(lines, 0), -1);
   assert.equal(lineAt(lines, 20), 1);
   assert.equal(lineAt(lines, 99), 2);
+});
+
+test("a heading from the file name is line 1 exactly as it is: no label added, nothing repeated", () => {
+  // Real names of 1 Dec 2026, with the label the composer offered then
+  const kept: [string, string][] = [
+    ["ACB Trap कलिंजरा थाने के ASI मांगीलाल को | 8 हजार की रिश्वत लेते किया ट्रैप | Banswara News", "8 हजार की रिश्वत लेते किया ट्रैप | Banswara News"],
+    ["खास बातचीत में बोले पूर्व केंद्रीय मंत्री Bhanwar Jitendra Singh । Alwar News", "Alwar News"],
+    ["परिसीमन और महिला आरक्षण पर लोकसभा में Amit Shah गरजे | Parliament Special Session 2026", "Rajasthan News"],
+    ["जलदाय विभाग के अधिकारियों को मुख्य सचिव के सख्त निर्देश", "Rajasthan News"],
+  ];
+  for (const [heading, label] of kept) assert.equal(line1For(heading, "file_name", label), heading);
+});
+
+test("a headline read from the screen still ends in the channel label", () => {
+  assert.equal(line1For("अजमेर रोड पर भीषण आग", "screen", "Jaipur News"), "अजमेर रोड पर भीषण आग | Jaipur News");
+  assert.equal(line1For("अजमेर रोड पर भीषण आग", null, null), "अजमेर रोड पर भीषण आग");
+});
+
+test("a label after a danda is a label too, so picking a channel never doubles it", () => {
+  assert.equal(labelOf("बड़ी बातचीत । Alwar News"), "Alwar News");
+  assert.equal(applyLabel("बड़ी बातचीत । Alwar News", "Alwar News"), "बड़ी बातचीत | Alwar News");
+  assert.equal(applyLabel("बड़ी बातचीत। Jaipur News", null), "बड़ी बातचीत");
+  assert.equal(labelOf("पहला वाक्य। दूसरा वाक्य"), null);
 });

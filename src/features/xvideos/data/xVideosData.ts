@@ -119,6 +119,8 @@ export interface XvClip {
   picked?: boolean;
   /** "file_name": the suggested headline is the file's own name, a full heading; "screen": written from the screen text */
   headlineSource?: "file_name" | "screen" | null;
+  /** The desk's note in the file name as two English words ("Marked wrong"): a warning, posting stays open */
+  fileNote?: string;
   /** Live data: why no headline is offered, and what to check in one read from the screen */
   headlineNote?: string;
   headlineWarnings?: string[];

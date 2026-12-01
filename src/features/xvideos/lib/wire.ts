@@ -48,6 +48,8 @@ export interface XvWireClip {
    * text (step 4); null: nothing yet (the screen read is still to come, or found nothing)
    */
   headlineSource: "file_name" | "screen" | null;
+  /** Two English words for the desk's note in the file name ("Marked wrong"), when it has one */
+  fileNote?: string;
   /** Why no headline is offered ("... write it by hand") */
   headlineNote?: string;
   /** What to check in a headline read from the screen */
@@ -122,6 +124,7 @@ export function toXvClip(w: XvWireClip, base = SOCIA_API_URL): XvClip {
     day: w.day ?? null,
     picked: !!w.picked,
     headlineSource: w.headlineSource === "file_name" || w.headlineSource === "screen" ? w.headlineSource : null,
+    fileNote: typeof w.fileNote === "string" && w.fileNote ? w.fileNote : undefined,
     headlineNote: typeof w.headlineNote === "string" ? w.headlineNote : undefined,
     headlineWarnings: Array.isArray(w.headlineWarnings) ? w.headlineWarnings.filter((t) => typeof t === "string") : undefined,
     gone: !!w.gone,

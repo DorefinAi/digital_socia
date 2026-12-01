@@ -1,18 +1,17 @@
 "use client";
 
-// The editor's Tweet panel, as on the X desk: where line 1 came from, the post exactly as it is copied (line 1 is
-// typed here; the tag line follows the boxes below), the X-weighted counter, the channel label (sets the brand tag),
-// "Start with" prefixes, hashtag and mention checkboxes with #FINVideo always on, and Reject / Save draft / Schedule.
+// The editor's Tweet panel, as on the X desk: the video's name, the post exactly as it is copied (line 1 is typed
+// here; the tag line follows the boxes below), the X-weighted counter, the channel label (sets the brand tag), hashtag
+// and mention checkboxes with #FINVideo always on, and Reject / Save draft / Schedule.
 
 import React from "react";
 import { Alert, Box, Button, Checkbox, Tooltip, Typography } from "@mui/material";
-import { Ban, CalendarClock, Monitor, Save, Star } from "lucide-react";
+import { Ban, CalendarClock, FileVideo, Save } from "lucide-react";
 import type { XvClip } from "../data/xVideosData";
 import { X_LIMIT } from "../../../components/Newsroom/BreakingDesk/socialText";
-import { XV_COLORS } from "./ClipFrame";
-import { draftBrand, prefixesFor, type TagRow, type XvDraft } from "./deskState";
+import { draftBrand, type TagRow, type XvDraft } from "./deskState";
 import TagAdder from "./TagAdder";
-import { FIN_VIDEO_TAG, applyLabel, channelLabelsFor, applyPrefix, checkClip, fmtClock, issueLabel, labelOf, prefixOf } from "./xvTitle";
+import { FIN_VIDEO_TAG, applyLabel, channelLabelsFor, labelOf } from "./xvTitle";
 
 const sectSx = { display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: "0.6875rem", fontWeight: 700, letterSpacing: "0.05em", color: "text.secondary" } as const;
 const boxSx = { border: "1px solid", borderColor: "divider", borderRadius: "8px" } as const;
@@ -63,10 +62,7 @@ interface TweetPanelProps {
 export default function TweetPanel({ clip, draft, text, length, onPatch, onRevert, onReject, rejectDisabled, onSave, onSchedule }: TweetPanelProps) {
   const label = labelOf(draft.title);
   const brand = draftBrand(draft, clip);
-  const prefixes = prefixesFor(clip);
-  const prefix = prefixOf(draft.title, prefixes);
   const labels = channelLabelsFor(clip.district, clip.region ?? null, clip.channelLabel);
-  const issues = checkClip(clip, draft.trim);
   const tagLine = text.slice(draft.title.trim().length).trim();
   const over = length > X_LIMIT;
   const share = Math.min(100, (length / X_LIMIT) * 100);
@@ -96,7 +92,12 @@ export default function TweetPanel({ clip, draft, text, length, onPatch, onRever
             </Button>
           </Tooltip>
         </Box>
-        <SourceChip draft={draft} />
+        <VideoName clip={clip} />
+        {clip.fileNote && (
+          <Alert severity="error" sx={{ borderRadius: "8px", fontSize: "0.8125rem", py: 0.25 }}>
+            <b>{clip.fileNote}.</b> The file&apos;s name carries this note. Check before posting.
+          </Alert>
+        )}
         {clip.headlineNote && !draft.title.trim() && (
           <Alert severity="info" sx={{ borderRadius: "8px", fontSize: "0.8125rem", py: 0.25 }}>
             {clip.headlineNote}
@@ -140,15 +141,6 @@ export default function TweetPanel({ clip, draft, text, length, onPatch, onRever
           {over && <Typography sx={{ mt: 0.25, fontSize: "0.75rem", color: "error.main" }}>{length - X_LIMIT} over X&apos;s limit. Shorten line 1 or untick a tag.</Typography>}
         </Box>
 
-        {issues.length > 0 && (
-          <Alert
-            severity="warning"
-            sx={{ borderRadius: "8px", fontSize: "0.8125rem", py: 0.25 }}
-          >
-            <b>X will not take this file as it is.</b> {issues.map(issueLabel).join("; ")}. Cut or convert it with Open in Video Studio, under the video.
-          </Alert>
-        )}
-
         <Box sx={sectSx}>
           <span>CHANNEL LABEL</span>
           <Box component="span" sx={{ fontWeight: 500, letterSpacing: 0 }}>
@@ -162,20 +154,6 @@ export default function TweetPanel({ clip, draft, text, length, onPatch, onRever
             </Chip>
           ))}
           <Chip on={!label} onClick={() => onPatch({ title: applyLabel(draft.title, null) })} label="No channel label">
-            none
-          </Chip>
-        </Box>
-
-        <Box sx={sectSx}>
-          <span>START WITH</span>
-        </Box>
-        <Box role="group" aria-label="Start with" sx={chipGroupSx}>
-          {prefixes.map((p) => (
-            <Chip key={p} on={prefix === p} onClick={() => onPatch({ title: applyPrefix(draft.title, p, prefixes) })}>
-              {p}
-            </Chip>
-          ))}
-          <Chip on={!prefix} onClick={() => onPatch({ title: applyPrefix(draft.title, null, prefixes) })} label="No prefix">
             none
           </Chip>
         </Box>
@@ -225,22 +203,14 @@ export default function TweetPanel({ clip, draft, text, length, onPatch, onRever
   );
 }
 
-/** "★ Line 1 from what was said, 00:42" (yellow) or "▣ Line 1 from the screen, 00:12" (cyan) */
-function SourceChip({ draft }: { draft: XvDraft }) {
-  const s = draft.source;
-  const base = { display: "inline-flex", alignSelf: "flex-start", alignItems: "center", gap: 0.5, px: 0.75, py: "1px", borderRadius: "5px", fontSize: "0.6875rem", fontWeight: 600, border: "1px solid" } as const;
-  if (s.kind === "said")
-    return (
-      <Box sx={{ ...base, backgroundColor: XV_COLORS.tile, borderColor: "#F0D46A", color: "#5C4A00" }}>
-        <Star size={11} fill="currentColor" aria-hidden /> Line 1 from what was said, {fmtClock(s.at)}
+/** The video's name as it sits on the share */
+function VideoName({ clip }: { clip: XvClip }) {
+  return (
+    <Box sx={{ display: "flex", alignSelf: "flex-start", alignItems: "flex-start", gap: 0.625, maxWidth: "100%", px: 0.875, py: "3px", borderRadius: "6px", border: "1px solid", borderColor: "divider", fontSize: "0.75rem", fontWeight: 600, lineHeight: 1.45 }}>
+      <FileVideo size={13} color="#7A5AF8" aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
+      <Box component="span" lang="hi" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+        {clip.shareName || clip.fileName}
       </Box>
-    );
-  if (s.kind === "screen")
-    return (
-      <Box sx={{ ...base, backgroundColor: "#E0F9FD", borderColor: "#8EE3F0", color: "#0B5563" }}>
-        <Monitor size={11} aria-hidden /> Line 1 from the screen, {fmtClock(s.at)}
-      </Box>
-    );
-  if (s.kind === "typed") return <Box sx={{ ...base, backgroundColor: "transparent", borderColor: "divider", color: "text.secondary" }}>Line 1 typed by the desk</Box>;
-  return <Box sx={{ ...base, backgroundColor: "transparent", borderColor: "divider", color: "text.secondary" }}>Line 1 is the suggested headline</Box>;
+    </Box>
+  );
 }

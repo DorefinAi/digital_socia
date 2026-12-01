@@ -2,12 +2,14 @@
 
 // The editor's left panel: what is said in the clip (timed transcript) and the other clips. A click on a line jumps
 // the player there; ★ puts the line on line 1 of the tweet. The clips show as the share's own folder tree (day, then shift folder), like a code editor's
-// file explorer, because the desk's file names and folders are not consistent enough to read as a flat list.
+// file explorer, because the desk's file names and folders are not consistent enough to read as a flat list. The desk's
+// New list is the same tree (ClipTree).
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Button, Typography } from "@mui/material";
-import { ChevronDown, ChevronRight, FileVideo, Folder, FolderOpen, Star } from "lucide-react";
+import { Box, Button, Typography, type Theme } from "@mui/material";
+import { AlertTriangle, ChevronDown, ChevronRight, FileVideo, Folder, FolderOpen, Star } from "lucide-react";
 import type { XvClip, XvTranscriptLine } from "../data/xVideosData";
+import { postedTint } from "../../../components/Newsroom/BreakingDesk/shared";
 import { XV_COLORS } from "./ClipFrame";
 import { fmtClock } from "./xvTitle";
 
@@ -19,7 +21,7 @@ const starSx = { flexShrink: 0, minWidth: 0, minHeight: 24, px: 0.75, py: 0, bor
  * Scrolls `el` into view inside `list` only. scrollIntoView would also scroll the page, which on a phone (panels
  * stacked under the video) pushes the video off screen on every line change.
  */
-function keepInView(list: HTMLElement | null, el: HTMLElement | null) {
+export function keepInView(list: HTMLElement | null, el: HTMLElement | null) {
   if (!list || !el) return;
   const box = list.getBoundingClientRect();
   const row = el.getBoundingClientRect();
@@ -27,7 +29,7 @@ function keepInView(list: HTMLElement | null, el: HTMLElement | null) {
   else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
 }
 
-function PanelHead({ title, aside, hint, children }: { title: string; aside: string; hint: string; children?: React.ReactNode }) {
+export function PanelHead({ title, aside, hint, children }: { title: string; aside: string; hint: string; children?: React.ReactNode }) {
   return (
     <Box sx={headSx}>
       <Box sx={{ display: "flex", alignItems: "baseline", gap: 1 }}>
@@ -200,17 +202,61 @@ const ROW_H = 26;
 const INDENT = 14;
 const rowSx = { width: "100%", height: ROW_H, display: "flex", alignItems: "center", gap: 0.5, pr: 1, border: 0, background: "none", font: "inherit", fontSize: "0.8125rem", color: "inherit", textAlign: "left", cursor: "pointer", whiteSpace: "nowrap", "&:hover": { backgroundColor: "action.hover" }, "&:focus-visible": { outline: "1px solid", outlineColor: "primary.main", outlineOffset: -1 } } as const;
 
-export function ClipsPanel({ clips, currentId, onPick }: { clips: XvClip[]; currentId: string; onPick: (id: string) => void }) {
+export const isPosted = (c: XvClip) => c.status === "posted";
+
+/**
+ * A clip's row or card. A posted one stays where it was with the X desk's mild green fade (stronger, and outlined, when
+ * it is the selected one); else the selected one is tinted blue
+ */
+export function rowLook(clip: XvClip, current: boolean) {
+  if (isPosted(clip)) {
+    return {
+      background: (t: Theme) => postedTint(t.palette.mode, current ? 1.6 : 1),
+      boxShadow: current ? "inset 0 0 0 2px currentColor" : "none",
+      "&:hover": { background: (t: Theme) => postedTint(t.palette.mode, current ? 1.6 : 1.35) },
+    };
+  }
+  return { background: current ? "rgba(26,95,180,0.12)" : "transparent", "&:hover": { background: current ? "rgba(26,95,180,0.16)" : "rgba(0,0,0,0.04)" } };
+}
+
+/** The green "Posted" tag, as on the X desk */
+export function PostedTag() {
+  return (
+    <Box component="span" sx={{ display: "inline-block", alignSelf: "flex-start", flexShrink: 0, px: 0.75, borderRadius: "5px", backgroundColor: "success.dark", color: "#fff", fontSize: "0.6875rem", fontWeight: 700, lineHeight: 1.65, whiteSpace: "nowrap" }}>
+      Posted
+    </Box>
+  );
+}
+
+/** The warning from the desk's own note in the file name ("Marked wrong"), when it has one */
+export function FileNote({ clip }: { clip: XvClip }) {
+  if (!clip.fileNote) return null;
+  return (
+    <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.375, color: "error.main", fontWeight: 700, whiteSpace: "nowrap" }}>
+      <AlertTriangle size={11} aria-hidden />
+      {clip.fileNote}
+    </Box>
+  );
+}
+
+interface TreeProps {
+  clips: XvClip[];
+  /** The clip marked as the one open (editor) or selected (desk) */
+  currentId: string | null;
+  onPick: (id: string) => void;
+  currentRef?: React.Ref<HTMLButtonElement>;
+  /** An id for a clip's row, for a list that moves focus by id */
+  rowId?: (id: string) => string;
+  onRowFocus?: (id: string) => void;
+  /** Something short at the end of a clip's row */
+  note?: (clip: XvClip) => React.ReactNode;
+}
+
+/** The folders and clips as the share has them; folders start open and close on a click */
+export function ClipTree({ clips, currentId, onPick, currentRef, rowId, onRowFocus, note }: TreeProps) {
   // Rebuilt only when the list changes, not on every tick of the player
   const root = useMemo(() => folderTree(clips), [clips]);
-  const navRef = useRef<HTMLDivElement>(null);
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
-  const currentRef = useRef<HTMLButtonElement>(null);
-  // The panel is rebuilt for each clip (the editor body is keyed by clip), so folders start open and the open clip's
-  // row is always there to scroll to
-  useEffect(() => {
-    keepInView(navRef.current, currentRef.current);
-  }, [currentId]);
   const flip = (path: string) =>
     setClosed((prev) => {
       const next = new Set(prev);
@@ -244,22 +290,37 @@ export function ClipsPanel({ clips, currentId, onPick }: { clips: XvClip[]; curr
       {node.folders.map((f) => renderFolder(f, depth))}
       {node.files.map((c) => {
         const current = c.id === currentId;
+        const own = note?.(c);
+        const extra = isPosted(c) ? (
+          <PostedTag />
+        ) : own || c.fileNote ? (
+          <>
+            <FileNote clip={c} /> {own}
+          </>
+        ) : null;
         return (
           <Box component="li" key={c.id} sx={{ listStyle: "none" }}>
             <Box
               component="button"
               type="button"
               ref={current ? currentRef : undefined}
+              id={rowId?.(c.id)}
+              onFocus={onRowFocus ? () => onRowFocus(c.id) : undefined}
               onClick={() => onPick(c.id)}
               aria-current={current ? "true" : undefined}
               title={`${nameOf(c)}
 ${c.headline ?? c.suggestedHeadline ?? ""}`.trim()}
-              sx={{ ...rowSx, pl: `${4 + depth * INDENT + 14}px`, backgroundColor: current ? "rgba(26,95,180,0.12)" : "transparent", fontWeight: current ? 600 : 400 }}
+              sx={{ ...rowSx, pl: `${4 + depth * INDENT + 14}px`, ...rowLook(c, current), fontWeight: current ? 600 : 400 }}
             >
               <FileVideo size={14} color="#7A5AF8" aria-hidden style={{ flexShrink: 0 }} />
               <Box component="span" lang="hi" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>
                 {nameOf(c)}
               </Box>
+              {extra && (
+                <Box component="span" sx={{ ml: "auto", pl: 1, flexShrink: 0, fontSize: "0.6875rem" }}>
+                  {extra}
+                </Box>
+              )}
             </Box>
           </Box>
         );
@@ -267,13 +328,20 @@ ${c.headline ?? c.suggestedHeadline ?? ""}`.trim()}
     </Box>
   );
 
+  return <>{renderChildren(root, 0)}</>;
+}
+
+export const TREE_HINT = "As saved on the share. J and K move to the next and previous clip.";
+
+/** The desk's New list: the same tree, framed. A click opens a clip; the desk moves through the rows by their ids */
+export function ClipTreeList({ clips, ...tree }: TreeProps) {
   return (
-    <>
-      <PanelHead title="Clips" aside={`${clips.length} in the folder`} hint="As saved on the share. J and K move to the next and previous clip." />
-      <Box ref={navRef} role="navigation" aria-label="Clip folders" sx={{ flex: 1, minHeight: 0, overflow: "auto", py: 0.5 }}>
-        {renderChildren(root, 0)}
+    <Box sx={{ backgroundColor: "background.paper", border: "1px solid", borderColor: "divider", borderRadius: "12px", overflow: "hidden" }}>
+      <PanelHead title="Clips" aside={`${clips.length} in the folder`} hint={`${TREE_HINT} Click a clip to open it; R rejects the selected one.`} />
+      <Box role="navigation" aria-label="Clips to post" sx={{ overflowX: "hidden", py: 0.5 }}>
+        <ClipTree clips={clips} {...tree} />
       </Box>
-    </>
+    </Box>
   );
 }
 

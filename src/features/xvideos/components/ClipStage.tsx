@@ -21,6 +21,9 @@ interface StageProps {
 
 const roundBtnSx = { width: 44, height: 44, backgroundColor: "rgba(0,0,0,0.55)", color: "#fff", "&:hover": { backgroundColor: "rgba(0,0,0,0.75)" }, "&:focus-visible": { outline: "2px solid #fff", outlineOffset: 2 } } as const;
 
+/** "Open in Video Studio" is hidden for now (owner, 1 Dec 2026): set true to show it again */
+const SHOW_VIDEO_STUDIO: boolean = false;
+
 export default function ClipStage({ clip, player, onOpenStudio }: StageProps) {
   const { playing, missing, attach, toggle, skip, videoProps } = player;
   const vertical = isVertical(clip);
@@ -78,9 +81,11 @@ export default function ClipStage({ clip, player, onOpenStudio }: StageProps) {
           </IconButton>
         </Box>
       </Box>
-      <Button size="small" variant="outlined" onClick={onOpenStudio} startIcon={<Clapperboard size={14} />} sx={{ alignSelf: "flex-end", minHeight: 30, borderRadius: "8px", textTransform: "none", fontSize: "0.75rem", fontWeight: 600, color: "text.primary", borderColor: "divider" }}>
-        Open in Video Studio
-      </Button>
+      {SHOW_VIDEO_STUDIO && (
+        <Button size="small" variant="outlined" onClick={onOpenStudio} startIcon={<Clapperboard size={14} />} sx={{ alignSelf: "flex-end", minHeight: 30, borderRadius: "8px", textTransform: "none", fontSize: "0.75rem", fontWeight: 600, color: "text.primary", borderColor: "divider" }}>
+          Open in Video Studio
+        </Button>
+      )}
     </Box>
   );
 }
