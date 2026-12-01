@@ -4,7 +4,7 @@
 // with the file's badges, district, time and an age dot; the post itself is read in the studio. Rows are plain
 // and light so a day of ~700 files stays quick.
 
-import { pattiNumber } from "../deskRules";
+import { isJnsStory, pattiNumber } from "../deskRules";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, CircularProgress, IconButton, Tooltip, Typography } from "@mui/material";
 import { Ban, Check, Copy, Eye, Lock, PenLine, Undo2 } from "lucide-react";
@@ -15,7 +15,7 @@ import { fileUrl, isLiveItem, postToSocial, useLiveDesk } from "../live/LiveDesk
 import PostedPreviewDialog from "../PostedPreviewDialog";
 import type { QueueViewProps } from "../QueueViews";
 import { freshHighlightSx } from "../NewStoriesPill";
-import { postedTint, srOnly, timeAgo } from "../shared";
+import { jnsTint, postedTint, srOnly, timeAgo } from "../shared";
 import { X_LIMIT } from "../socialText";
 import { XRichText, X_COLORS } from "./XPostPreview";
 import { Badge, NeedsCheckBadges, Phase1Badges, needsCheckHint, needsCheckLabel, shownNeedsCheck } from "./badges";
@@ -140,7 +140,7 @@ const QueueRow = React.memo(function QueueRow({ item, focused, held, canAct, can
       onClick={() => onFocusId(item.id)}
       onFocus={(e: React.FocusEvent) => e.target === e.currentTarget && onFocusId(item.id)}
       onDoubleClick={() => canAct && onOpen(item)}
-      sx={[focused ? rowFocusedSx : rowIdleSx, lazyRowSx, posted ? { position: "relative", background: (t) => postedTint(t.palette.mode, focused ? 1.6 : 1) } : {}, highlighted ? freshHighlightSx : {}, { "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 } }]}
+      sx={[focused ? rowFocusedSx : rowIdleSx, lazyRowSx, posted ? { position: "relative", background: (t) => postedTint(t.palette.mode, focused ? 1.6 : 1) } : isJnsStory(live?.tags) ? { background: (t) => jnsTint(t.palette.mode, focused ? 1.6 : 1) } : {}, highlighted ? freshHighlightSx : {}, { "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 } }]}
     >
       <Box sx={{ display: { xs: "none", md: "block" }, pt: 0.25 }}>
         <Typography sx={{ fontSize: "0.8125rem", fontWeight: 600, fontVariantNumeric: "tabular-nums", display: "flex", alignItems: "center", gap: 0.5 }}>

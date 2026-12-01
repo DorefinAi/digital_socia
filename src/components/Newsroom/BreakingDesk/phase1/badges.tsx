@@ -8,6 +8,33 @@ import { Box } from "@mui/material";
 import { AlertTriangle } from "lucide-react";
 import type { FileTags, NeedsCheckCode } from "@/lib/socia/types";
 import { BIG_BREAKING_YELLOW, BREAKING_PINK } from "../cardRender";
+import { storyTagLabels } from "../deskRules";
+
+/** JNS's purple (owner, 29 Nov 2026); every other tag stays in the text colour (owner, 1 Dec 2026: no colouring) */
+const JNS_TEXT = (t: { palette: { mode: string } }) => (t.palette.mode === "dark" ? "#ce93d8" : "#6a1b9a");
+
+/**
+ * The file's tags (JNS, NWS, CM, NAT, KARARI…; never FLASH or BLAST): small, bold, the reporter name's size. `paper`
+ * puts each on the paper colour, for a corner over the row's tint.
+ */
+export function TagLabels({ labels, paper }: { labels: readonly string[]; paper?: boolean }) {
+  if (!labels.length) return null;
+  return (
+    <>
+      {labels.map((l) => (
+        <Box
+          key={l}
+          component="span"
+          aria-hidden
+          data-testid={l === "JNS" ? "jns-watermark" : "tag-label"}
+          sx={{ px: 0.5, borderRadius: "3px", ...(paper && { backgroundColor: "background.paper" }), fontSize: "0.625rem", fontWeight: 800, lineHeight: 1.4, letterSpacing: "0.04em", color: l === "JNS" ? JNS_TEXT : "text.secondary", userSelect: "none", whiteSpace: "nowrap" }}
+        >
+          {l}
+        </Box>
+      ))}
+    </>
+  );
+}
 
 const NEEDS_CHECK_LABEL: Record<string, string> = {
   empty: "Empty file",
@@ -23,6 +50,7 @@ const NEEDS_CHECK_LABEL: Record<string, string> = {
   text_changed: "Text differs from file",
   no_city: "No city tag, pick one",
   national_story: "National story",
+  odd_format: "Check format",
 };
 
 /** What a needs-check reason means, in the desk's words */
@@ -39,6 +67,7 @@ const NEEDS_CHECK_HINT: Record<string, string> = {
   text_changed: "A word or number of the file is missing from the post text. Check it against Story from FTP before posting.",
   place_conflict: "The headline's #District tag and the place line name different districts. The post uses the headline's tag; check which is right.",
   no_city: "The story names no place, so no city hashtag was added. Pick one of the offered places (one click) or add your own.",
+  odd_format: "The headline does not look like one: it is only a place, a code like RAJEEV_BIG, or part of the file name. The file may be in a new format; check the post against Story from FTP.",
   national_story: "A story from outside Rajasthan: it goes out as #FirstIndiaNews and no Rajasthan city is added. Add the state or place tag offered (one click) if it fits.",
 };
 
@@ -87,6 +116,7 @@ export function Phase1Badges({ tags, needsCheck, showReasons = true }: Phase1Bad
       {tags?.big ? <Badge tone="big">BIG</Badge> : <Badge tone="breaking">BREAKING</Badge>}
       {tags?.update && <Badge tone="update">UPDATE</Badge>}
       {tags?.exclusive && <Badge tone="plain">Exclusive</Badge>}
+      <TagLabels labels={storyTagLabels(tags)} />
       {showReasons && <NeedsCheckBadges needsCheck={needsCheck} />}
     </>
   );
