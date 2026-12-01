@@ -22,6 +22,7 @@ import {
 import { notoDevanagari as noto, roboto } from "@/constants/fonts";
 import { findFont } from "./fontMatch";
 import { CARD_FACES } from "./cardFace";
+import { REGULAR_TEMPLATE_SLUG } from "./live/orgDefault";
 
 // Every card font covers Devanagari and Latin, since FTP stories arrive in Hindi with English names.
 // preload is off: a font file downloads only when a card or the font menu first uses it.
@@ -76,6 +77,24 @@ export const MARDOTO_FAMILY = `${CARD_FACES}, ${MANGAL_FAMILY}`;
 export const ORG_CARD_FONT = "mardoto";
 /** The desk templates' date face (the same face; kept apart so the date can change on its own) */
 export const ORG_DATE_FONT = "mardoto";
+
+/**
+ * A desk template's card face for headline, story and added text boxes, by its slug: Khand Bold on the regular
+ * BREAKING NEWS card (owner, 1 Dec 2026); every other desk design (बड़ी ख़बर) keeps Mardoto. The date keeps
+ * ORG_DATE_FONT on every design.
+ */
+export const orgCardFontFor = (slug: string | null | undefined): string => (slug === REGULAR_TEMPLATE_SLUG ? "khand" : ORG_CARD_FONT);
+
+/**
+ * The face a text on desk template `slug` is drawn and measured in. On the BREAKING NEWS card a text with no face,
+ * or still on the old shared face (Mardoto, written into cards saved before 1 Dec 2026), takes the card's own
+ * (Khand); any other face the operator picked stays. Other designs are left exactly as they are.
+ */
+export const orgFace = (slug: string | null | undefined, font: string | undefined): string | undefined =>
+  slug === REGULAR_TEMPLATE_SLUG && (!font || font === ORG_CARD_FONT) ? orgCardFontFor(slug) : font;
+
+/** No text on the BREAKING NEWS card has a shadow, whatever an older saved card says (owner, 1 Dec 2026) */
+export const orgNoShadow = (slug: string | null | undefined): boolean => slug === REGULAR_TEMPLATE_SLUG;
 
 export const TEMPLATE_FONTS: TemplateFont[] = [
   // First in the menu: the default on the desk's X templates (Mardoto ships bold only; Hindi is set in Noto Sans Devanagari Bold)
