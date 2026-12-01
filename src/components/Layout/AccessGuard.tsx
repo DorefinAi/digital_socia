@@ -15,8 +15,8 @@ function hiddenInPhase(pathname: string, phase: PhaseInfo): boolean {
   if (!phase.phase1) return false;
   if (pathname === "/video-studio" || pathname.startsWith("/video-studio/")) return true;
   const desk = pathname.match(/^\/ai-content\/([^/]+)/)?.[1];
-  // Post Studio → Templates is not a desk: it holds the X templates, so it is on whenever the X desk is
-  if (desk === "templates") return !phase.showsPlatform("x");
+  // Post Studio → Templates and X Clips are not desks of their own: they are X's, so on whenever the X desk is
+  if (desk === "templates" || desk === "x-videos") return !phase.showsPlatform("x");
   return !!desk && !phase.showsPlatform(desk);
 }
 
