@@ -9,47 +9,29 @@ import { AlertTriangle } from "lucide-react";
 import type { FileTags, NeedsCheckCode } from "@/lib/socia/types";
 import { BIG_BREAKING_YELLOW, BREAKING_PINK } from "../cardRender";
 import { storyTagLabels } from "../deskRules";
-import { srOnly } from "../../ui/controls";
 
 /** JNS's purple (owner, 29 Nov 2026); every other tag stays in the text colour (owner, 1 Dec 2026: no colouring) */
 const JNS_TEXT = (t: { palette: { mode: string } }) => (t.palette.mode === "dark" ? "#ce93d8" : "#6a1b9a");
 
-/** A narrow corner shows this many tags, then "+N" (all of them on hover) */
-export const MAX_SHOWN_TAGS = 3;
-
 /**
  * The file's tags (JNS, NWS, CM, NAT, KARARI…; never FLASH or BLAST): small, bold, the reporter name's size. `paper`
- * puts each on the paper colour, for a corner over the row's tint. `max` shows that many, then "+N". `announce` gives
- * screen readers the tags as text (where nothing else on the row says them).
+ * puts each on the paper colour, for a corner over the row's tint.
  */
-export function TagLabels({ labels, paper, max, announce }: { labels: readonly string[]; paper?: boolean; max?: number; announce?: boolean }) {
+export function TagLabels({ labels, paper }: { labels: readonly string[]; paper?: boolean }) {
   if (!labels.length) return null;
-  const shown = max && labels.length > max ? labels.slice(0, max) : labels;
-  const more = labels.length - shown.length;
-  const chip = { px: 0.5, borderRadius: "3px", ...(paper && { backgroundColor: "background.paper" }), fontSize: "0.625rem", fontWeight: 800, lineHeight: 1.4, letterSpacing: "0.04em", userSelect: "none", whiteSpace: "nowrap" } as const;
   return (
     <>
-      {announce && (
-        <Box component="span" sx={srOnly}>
-          {`Tags: ${labels.join(", ")}`}
-        </Box>
-      )}
-      {shown.map((l) => (
+      {labels.map((l) => (
         <Box
           key={l}
           component="span"
           aria-hidden
           data-testid={l === "JNS" ? "jns-watermark" : "tag-label"}
-          sx={{ ...chip, color: l === "JNS" ? JNS_TEXT : "text.secondary" }}
+          sx={{ px: 0.5, borderRadius: "3px", ...(paper && { backgroundColor: "background.paper" }), fontSize: "0.625rem", fontWeight: 800, lineHeight: 1.4, letterSpacing: "0.04em", color: l === "JNS" ? JNS_TEXT : "text.secondary", userSelect: "none", whiteSpace: "nowrap" }}
         >
           {l}
         </Box>
       ))}
-      {more > 0 && (
-        <Box component="span" aria-hidden title={labels.join(", ")} data-testid="tag-more" sx={{ ...chip, color: "text.secondary", pointerEvents: "auto" }}>
-          +{more}
-        </Box>
-      )}
     </>
   );
 }
@@ -134,7 +116,7 @@ export function Phase1Badges({ tags, needsCheck, showReasons = true }: Phase1Bad
       {tags?.big ? <Badge tone="big">BIG</Badge> : <Badge tone="breaking">BREAKING</Badge>}
       {tags?.update && <Badge tone="update">UPDATE</Badge>}
       {tags?.exclusive && <Badge tone="plain">Exclusive</Badge>}
-      <TagLabels labels={storyTagLabels(tags)} announce />
+      <TagLabels labels={storyTagLabels(tags)} />
       {showReasons && <NeedsCheckBadges needsCheck={needsCheck} />}
     </>
   );

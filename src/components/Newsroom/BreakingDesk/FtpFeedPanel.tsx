@@ -18,7 +18,7 @@ import { canCorrect, editedLabel, needsCheckDescription } from "./live/correctio
 import { RowPresence, RowPresenceSpace } from "./live/Presence";
 import { placeLine, reporterWithDistrict } from "./reporterLabel";
 import { FEED_TAGS, isJnsStory, pattiNumber, storyTagLabels, tabTarget } from "./deskRules";
-import { MAX_SHOWN_TAGS, TagLabels } from "./phase1/badges";
+import { TagLabels } from "./phase1/badges";
 import { PAGE_SIZE } from "./phase1/paging";
 import { feedRowsShown } from "./feedRows";
 
@@ -211,7 +211,7 @@ const FtpRow = React.memo(function FtpRow({ n, platform, list, current, status, 
       {(labels.length > 0 || posted) && (
         // One group in the row's bottom-right corner: the tags, then Posted, side by side (a posted JNS row keeps its JNS)
         <Box component="span" sx={{ position: "absolute", right: 6, bottom: 5, display: "flex", alignItems: "center", gap: 0.5, pointerEvents: "none" }}>
-          <TagLabels labels={labels} paper max={MAX_SHOWN_TAGS} />
+          <TagLabels labels={labels} paper />
           {posted && (
             <Box component="span" sx={{ px: 0.6, borderRadius: "4px", backgroundColor: "success.main", color: "#fff", fontSize: "0.5625rem", fontWeight: 800, lineHeight: 1.6, letterSpacing: "0.02em", pointerEvents: "auto" }}>
               {editing ? <CircularProgress size={8} color="inherit" /> : "Posted"}
