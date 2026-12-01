@@ -26,9 +26,11 @@ interface Props {
   posted: boolean;
   onCopyAgain: () => void;
   onDownloadAgain: () => void;
+  /** For a clip posted before this visit */
+  onCopyPosted: () => void;
 }
 
-export default function PostStatus({ status, posted, onCopyAgain, onDownloadAgain }: Props) {
+export default function PostStatus({ status, posted, onCopyAgain, onDownloadAgain, onCopyPosted }: Props) {
   if (status?.state === "saving") {
     return (
       <Alert severity="info" role="status" sx={alertSx}>
@@ -44,11 +46,19 @@ export default function PostStatus({ status, posted, onCopyAgain, onDownloadAgai
     );
   }
   if (!posted) return null;
-  // Posted before this visit, or by someone else: nothing was copied or downloaded here
+  // Posted before this visit, or by someone else: nothing was copied or downloaded here, and Open X is not offered
   if (!status) {
     return (
       <Alert severity="success" sx={alertSx}>
-        This clip is marked posted.
+        <b>This clip is already posted.</b> Do not post it again.
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mt: 0.5, ml: -1 }}>
+          <Button size="small" color="inherit" onClick={onDownloadAgain} sx={linkSx}>
+            Download video
+          </Button>
+          <Button size="small" color="inherit" onClick={onCopyPosted} sx={linkSx}>
+            Copy posted text
+          </Button>
+        </Box>
       </Alert>
     );
   }

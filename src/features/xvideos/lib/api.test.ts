@@ -175,7 +175,8 @@ test("the demo's one day counts its clips, the x-marked ones and the posted ones
 });
 
 test("another day's list replaces the shown one; going back brings this tab's reject with it", () => {
-  const a = toXvClip(wire({ id: "a", status: "new", day: "2026-11-27" }));
+  // Not done on the share: the sample is by default, which would make it a posted clip, and those cannot be rejected
+  const a = toXvClip(wire({ id: "a", status: "new", done: false, day: "2026-11-27" }));
   const b = toXvClip(wire({ id: "b", status: "new", day: "2026-11-26" }));
   let s = deskReducer(desk(), { type: "clips/sync", day: "2026-11-27", clips: [a] });
   s = deskReducer(s, { type: "clip/reject", id: "a", reason: "duplicate" });

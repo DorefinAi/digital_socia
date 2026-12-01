@@ -24,6 +24,8 @@ import {
   stripLabel,
   tweetLength,
 } from "./xvTitle";
+import { deskReducer, type DeskState } from "./deskState";
+import type { XvClip } from "../data/xVideosData";
 
 const PREFIXES = [...STANDARD_PREFIXES, "Jaipur Fire:"];
 
@@ -177,4 +179,13 @@ test("a label after a danda is a label too, so picking a channel never doubles i
   assert.equal(applyLabel("बड़ी बातचीत । Alwar News", "Alwar News"), "बड़ी बातचीत | Alwar News");
   assert.equal(applyLabel("बड़ी बातचीत। Jaipur News", null), "बड़ी बातचीत");
   assert.equal(labelOf("पहला वाक्य। दूसरा वाक्य"), null);
+});
+
+test("a posted clip cannot be rejected, also from the open editor", () => {
+  const clip = { id: "a", status: "posted" } as XvClip;
+  const other = { id: "b", status: "new" } as XvClip;
+  const state: DeskState = { clips: [clip, other], day: null, parked: {}, drafts: {}, undo: [] };
+  const after = deskReducer(state, { type: "clip/reject", id: "a", reason: "Not news" });
+  assert.equal(after.clips[0].status, "posted");
+  assert.equal(deskReducer(state, { type: "clip/reject", id: "b", reason: "Not news" }).clips[1].status, "rejected");
 });

@@ -154,7 +154,8 @@ export function deskReducer(state: DeskState, action: DeskAction): DeskState {
       return undo.length === state.undo.length ? state : { ...state, undo };
     }
     case "clip/reject":
-      return { ...state, clips: state.clips.map((c) => (c.id === action.id ? { ...c, status: "rejected", rejectedReason: action.reason } : c)) };
+      // A posted clip stays posted: it can be open in the editor, and Reject is not for it
+      return { ...state, clips: state.clips.map((c) => (c.id === action.id && c.status !== "posted" ? { ...c, status: "rejected", rejectedReason: action.reason } : c)) };
     case "clip/restore":
       return { ...state, clips: state.clips.map((c) => (c.id === action.id ? { ...c, status: "new", rejectedReason: undefined } : c)) };
     case "day/switch":

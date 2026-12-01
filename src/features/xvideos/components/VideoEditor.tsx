@@ -6,7 +6,7 @@
 // Keys: J/K next/prev clip, Space or L play, U puts the line playing on line 1, Esc back to the desk; none of them
 // fire while typing.
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Button, Dialog, IconButton, Menu, MenuItem, Snackbar, Tooltip, Typography, useMediaQuery, type Theme } from "@mui/material";
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, ClipboardCheck, Copy, Eye, Film, Mic, PanelLeftClose, PanelLeftOpen, X as CloseIcon } from "lucide-react";
 import type { XvClip, XvTranscriptLine } from "../data/xVideosData";
@@ -170,10 +170,19 @@ function EditorBody({ clip, draft, navClips, panel, prevId, nextId, postedToday,
     }
   }, []);
 
-  const copyOnly = async () => setNotice((await copy(text)) ? "Copied. Not marked posted." : "The browser blocked the clipboard. Select the text and copy it by hand.");
+  // A posted clip copies what was posted, and says so: it must not go on X twice
+  const copyOnly = async () => {
+    const ok = await copy(posted ? clip.postedText || text : text);
+    const done = posted ? "Copied the posted text. This clip is already posted: do not post it again." : "Copied. Not marked posted.";
+    setNotice(ok ? done : "The browser blocked the clipboard. Select the text and copy it by hand.");
+  };
+
+  // Set before the first await, so a double click cannot send the post twice
+  const posting = useRef(false);
 
   const copyAndPost = async () => {
-    if (blockReason) return;
+    if (blockReason || posting.current) return;
+    posting.current = true;
     const ok = await copy(text);
     setReady({ copied: ok, text, state: "saving" });
     player.pause();
@@ -181,6 +190,7 @@ function EditorBody({ clip, draft, navClips, panel, prevId, nextId, postedToday,
     // The video comes down only once the post is taken: a refused one is not for X
     if (!why) downloadClip(clip);
     setReady((r) => (r ? { ...r, state: why ? "failed" : "posted", why: why ?? undefined } : r));
+    posting.current = false;
   };
 
 
@@ -339,6 +349,7 @@ function EditorBody({ clip, draft, navClips, panel, prevId, nextId, postedToday,
                 setReady((r) => (r ? { ...r, copied: ok } : r));
               }}
               onDownloadAgain={() => downloadClip(clip)}
+              onCopyPosted={() => void copyOnly()}
             />
             <ClipStage
               clip={clip}
@@ -360,7 +371,7 @@ function EditorBody({ clip, draft, navClips, panel, prevId, nextId, postedToday,
               onPatch={onPatch}
               onRevert={() => onPatch(suggestedDraft(clip))}
               onReject={() => setRejecting(true)}
-              rejectDisabled={sending}
+              rejectDisabled={sending || posted}
               onSave={() => {
                 onPatch({ savedAt: new Date().toISOString() });
                 setNotice("Draft saved on this desk (demo: not sent anywhere).");

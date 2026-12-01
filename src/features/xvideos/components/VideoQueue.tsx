@@ -6,12 +6,13 @@
 
 import React from "react";
 import { Box, Button, IconButton, Tooltip, Typography } from "@mui/material";
-import { Check, Copy, FolderOpen, RotateCcw } from "lucide-react";
+import { Check, Copy, Download, FolderOpen, RotateCcw } from "lucide-react";
 import type { XvClip } from "../data/xVideosData";
 import { ageTone } from "../../../components/Newsroom/BreakingDesk/deskRules";
 import { srOnly, timeAgo } from "../../../components/Newsroom/BreakingDesk/shared";
 import { XRichText } from "../../../components/Newsroom/BreakingDesk/phase1/XPostPreview";
 import { ClipFrame, LiveBug } from "./ClipFrame";
+import { downloadClip } from "./PostFlow";
 import { fmtDuration } from "./xvTitle";
 
 const AGE_COLOR = { fresh: "success.main", recent: "warning.main", old: "text.disabled" } as const;
@@ -107,7 +108,7 @@ function TimeCol({ iso, note, now }: { iso: string; note?: string; now: number }
   );
 }
 
-/** Posted today: the text that was copied, and Copy again */
+/** Posted today: the text that was copied, the video's download, and Copy again */
 export function VideoPostedList({ clips, now, copiedId, onCopy }: { clips: XvClip[]; now: number; copiedId: string | null; onCopy: (clip: XvClip) => void }) {
   return (
     <Box role="list" aria-label="Posted clips" sx={frameSx}>
@@ -123,6 +124,13 @@ export function VideoPostedList({ clips, now, copiedId, onCopy }: { clips: XvCli
               </Typography>
             </Box>
             <Box sx={{ gridColumn: { xs: "1 / -1", md: "auto" }, display: "flex", gap: 0.75, justifyContent: { xs: "flex-start", md: "flex-end" } }}>
+              {!clip.gone && (
+                <Tooltip title="Download the video">
+                  <IconButton size="small" onClick={() => downloadClip(clip)} aria-label={`Download the video: ${clip.fileName}`} sx={{ width: 36, height: 36, borderRadius: "8px" }}>
+                    <Download size={15} />
+                  </IconButton>
+                </Tooltip>
+              )}
               <Tooltip title={copiedId === clip.id ? "Copied" : "Copy the post again"}>
                 <IconButton size="small" onClick={() => onCopy(clip)} aria-label={`Copy the post again: ${clip.fileName}`} sx={{ width: 36, height: 36, borderRadius: "8px" }}>
                   {copiedId === clip.id ? <Check size={15} /> : <Copy size={15} />}

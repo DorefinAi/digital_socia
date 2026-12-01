@@ -531,6 +531,7 @@ function Desk() {
             return Promise.resolve(null);
           }}
           onReject={(reason) => {
+            if (editorClip.status === "posted") return;
             const next = navIndex >= 0 ? (navClips[navIndex + 1] ?? navClips[navIndex - 1]) : undefined;
             actions.reject(editorClip.id, reason);
             dispatch({ type: "clip/reject", id: editorClip.id, reason });
