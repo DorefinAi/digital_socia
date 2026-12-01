@@ -945,7 +945,7 @@ export default function TemplateCanvas({ media, format, handle = `@${CHANNEL.xHa
   const typeStyle = (): React.CSSProperties | null => {
     if (!typingIn || !typeArea) return null;
     // The one box takes the story's look; the heading's own colour shows through the mirror under it (typeMirror)
-    const s = typedBlock ? resolveLayerStyle(typedBlock, layout.orgTemplate) : typingIn === "headline" ? resolveHeadlineStyle(layout, tag) : typedLayer ? resolveLayerStyle(typedLayer, layout.orgTemplate) : null;
+    const s = typedBlock ? resolveLayerStyle(typedBlock) : typingIn === "headline" ? resolveHeadlineStyle(layout, tag) : typedLayer ? resolveLayerStyle(typedLayer) : null;
     if (!s) return null;
     const font = fontById(s.font);
     const cq = (px: number) => `${(px / size.w) * 100}cqw`;

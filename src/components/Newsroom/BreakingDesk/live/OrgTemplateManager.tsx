@@ -134,11 +134,10 @@ function TextAreaEditor({ template, intro, saveLabel, cancelLabel, onCancel, onS
       canvas.height = Math.round(H * scale);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.drawImage(image, 0, 0, W, H);
-      // In the design's own face (Khand on BREAKING NEWS, owner, 1 Dec 2026)
-      paintCardText(ctx, layout, SAMPLE, W, H, template.slug);
+      paintCardText(ctx, layout, SAMPLE, W, H);
     });
     return () => cancelAnimationFrame(frame);
-  }, [image, layout, W, H, fontsIn, template.slug]);
+  }, [image, layout, W, H, fontsIn]);
 
   const toBox = (s: CardSlot): FrameBox => ({ x: s.x * W, y: s.y * H, w: s.w * W, h: s.h * H });
   const fromBox = (b: FrameBox): CardSlot => ({ x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H });

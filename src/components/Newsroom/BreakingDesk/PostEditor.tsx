@@ -923,7 +923,7 @@ export default function PostEditor({ item, platform, onClose, onSwitch, onSaved,
   const layerId = selection?.startsWith("layer:") ? selection.slice(6) : null;
   const activeLayer = layerId ? layout.layers?.find((l) => l.id === layerId) : undefined;
   const headlineStyle = resolveHeadlineStyle(layout, item.tag);
-  const textStyle = activeLayer ? resolveLayerStyle(activeLayer, layout.orgTemplate) : headlineStyle;
+  const textStyle = activeLayer ? resolveLayerStyle(activeLayer) : headlineStyle;
 
   const patchLayer = (id: string, changes: Partial<CardTextLayer>) => setLayout((l) => ({ ...l, layers: (l.layers ?? []).map((x) => (x.id === id ? { ...x, ...changes } : x)) }));
 
@@ -976,8 +976,7 @@ export default function PostEditor({ item, platform, onClose, onSwitch, onSaved,
     const id = newLayerId();
     const count = layout.layers?.length ?? 0;
     const base: CardTextStyle = preset.id === "label" ? { ...preset.style, boxColor: accent, color: inkOn(accent) } : preset.style;
-    // On a desk template a new text box starts in the card's face, like the headline and story: ORG_CARD_FONT stands
-    // for the template's own (Khand on BREAKING NEWS, Mardoto elsewhere; cardRender.resolveLayerStyle, owner, 1 Dec 2026)
+    // On a desk template a new text box starts in the card's face (Mardoto Bold), like the headline and story
     const style: CardTextStyle = layout.orgTemplate ? { ...base, font: ORG_CARD_FONT, weight: 700 } : base;
     const layer: CardTextLayer = { id, text: preset.text, x: 0.5, y: Math.min(0.85, 0.32 + count * 0.07), width: preset.width, size: preset.size, style };
     setLayout((l) => ({ ...l, layers: [...(l.layers ?? []), layer] }));
