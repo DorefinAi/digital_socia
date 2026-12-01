@@ -3,7 +3,9 @@
 // its answer comes back as "clip/server"; in the demo nothing is sent.
 
 import type { XvClip, XvSavedDraft } from "../data/xVideosData";
-import { STANDARD_PREFIXES, brandTagFor, labelOf, line1For } from "./xvTitle";
+import { FIN_VIDEO_TAG, INDIA_BRAND_TAG, RAJASTHAN_BRAND_TAG, STANDARD_PREFIXES, brandTagFor, labelOf, line1For } from "./xvTitle";
+
+const EVERY_POST = new Set([FIN_VIDEO_TAG, RAJASTHAN_BRAND_TAG, INDIA_BRAND_TAG].map((t) => t.toLowerCase()));
 
 /** Where line 1 of the tweet came from, for the source chip */
 export type TitleSource = { kind: "suggested" } | { kind: "said"; at: number } | { kind: "screen"; at: number } | { kind: "typed" };
@@ -246,7 +248,9 @@ export function syncClips(current: readonly XvClip[], incoming: readonly XvClip[
 
 /** The tags and handles of a draft that go in the post (ticked), as the backend records them */
 export function postedParts(draft: Pick<XvDraft, "hashtags" | "mentions">): { hashtags: string[]; mentions: string[] } {
-  return { hashtags: draft.hashtags.filter((t) => t.on).map((t) => t.value), mentions: draft.mentions.filter((t) => t.on).map((t) => t.value) };
+  // The brand tag and #FINVideo are rows in the post box but never counted as the clip's own tags, as before
+  const own = (t: TagRow) => t.on && !EVERY_POST.has(t.value.toLowerCase());
+  return { hashtags: draft.hashtags.filter(own).map((t) => t.value), mentions: draft.mentions.filter((t) => t.on).map((t) => t.value) };
 }
 
 /** A draft as the backend keeps it: only the fields it accepts */

@@ -6,7 +6,7 @@
 // Keys: J/K next/prev clip, Space or L play, U puts the line playing on line 1, Esc back to the desk; none of them
 // fire while typing.
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Button, Dialog, IconButton, Menu, MenuItem, Snackbar, Tooltip, Typography, useMediaQuery, type Theme } from "@mui/material";
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, ClipboardCheck, Copy, Eye, Film, Mic, PanelLeftClose, PanelLeftOpen, X as CloseIcon } from "lucide-react";
 import type { XvClip, XvTranscriptLine } from "../data/xVideosData";
@@ -26,8 +26,10 @@ import { TranscriptPanel } from "./SourcePanels";
 import TweetPanel from "./TweetPanel";
 import { useXvHold } from "./useXvHold";
 import { useClipPlayer } from "./useClipPlayer";
-import { X_LIMIT } from "../../../components/Newsroom/BreakingDesk/socialText";
-import { applyLabel, applyPrefix, assembleTagBlock, composeTweet, labelOf, lineAt, prefixOf, tweetLength } from "./xvTitle";
+import { findUrl } from "../../../components/Newsroom/BreakingDesk/socialText";
+import { putText } from "../../../components/Newsroom/BreakingDesk/postTextSync";
+import { XV_POST_MAX, boxBlock, boxText, draftFromBox, readBox, toBoxDraft } from "./xvBox";
+import { applyLabel, applyPrefix, labelOf, lineAt, prefixOf, tweetLength } from "./xvTitle";
 
 /** Same shape as the X post maker's panels; its own key so the two desks keep their own widths */
 const EDITOR_PANELS: PanelsConfig = {
@@ -123,16 +125,43 @@ function EditorBody({ clip, draft, navClips, panel, prevId, nextId, postedToday,
   const leftFolded = leftPanel.collapsed;
   const rightFolded = wide && rightPanel.collapsed;
   const prefixes = useMemo(() => prefixesFor(clip), [clip]);
-  const brand = draftBrand(draft, clip);
-  const tagBlock = assembleTagBlock(
-    draft.hashtags.filter((t) => t.on).map((t) => t.value),
-    draft.mentions.filter((t) => t.on).map((t) => t.value),
-    draft.brandOn ? brand : null,
-  );
-  const text = composeTweet(draft.title, tagBlock);
-  const length = tweetLength(text);
-  const playingLine = lineAt(clip.transcript, player.time);
   const posted = clip.status === "posted";
+  // The draft with every tag as a row of its own, and the post box's text: the heading and the tag line
+  const post = useMemo(() => toBoxDraft(draft, draftBrand(draft, clip)), [draft, clip]);
+  const shownText = posted && clip.postedText ? clip.postedText : boxText(post);
+  // What the box holds (as on the X desk). It takes the draft's text only when something else changed the draft
+  // (Revert, a tick, a line from the speech, the server), so typing is never rewritten under the cursor
+  const [box, setBox] = useState(() => ({ text: shownText, nonce: 0, synced: shownText }));
+  if (box.synced !== shownText) setBox({ ...putText(box, shownText), synced: shownText });
+  // The post as copied
+  const text = posted && clip.postedText ? clip.postedText : readBox(box.text).finalText;
+  const length = tweetLength(text);
+  const latest = useRef({ post, box, posted, onPatch });
+  useLayoutEffect(() => {
+    latest.current = { post, box, posted, onPatch };
+  });
+  const takeTyping = useCallback((value: string, nonce: number) => {
+    const now = latest.current;
+    if (now.posted || nonce !== now.box.nonce) return;
+    const next = draftFromBox(now.post, value);
+    const typed: XvDraft = next.title === now.post.title ? next : { ...next, source: { kind: "typed" } };
+    // Written at once too: more typing can be handed up before the next render
+    now.post = typed;
+    now.box = { text: value, nonce, synced: boxText(typed) };
+    setBox(now.box);
+    now.onPatch(typed);
+  }, []);
+  /** Leaving the box: it takes the layout that is copied (one blank line, then the tags on one line) */
+  const settleBox = useCallback((value: string) => {
+    const now = latest.current;
+    const next = readBox(value);
+    if (now.posted || next.overflow || !next.split.body.trim() || next.finalText === value) return;
+    now.box = { ...putText(now.box, next.finalText), synced: now.box.synced };
+    setBox(now.box);
+  }, []);
+  /** Every change from the panels goes up with all the rows, so the brand tag and #FINVideo stay as ticked */
+  const patchPost = useCallback((patch: Partial<XvDraft>) => onPatch({ ...post, ...patch }), [post, onPatch]);
+  const playingLine = lineAt(clip.transcript, player.time);
   // Live: the backend says who holds it. The demo remembers "Take it over" here
   const held = clip.heldBy && !clip.heldByMe && (live || !tookOver) ? clip.heldBy : null;
   const takeOver = useXvHold(live, clip, onHeld);
@@ -144,20 +173,16 @@ function EditorBody({ clip, draft, navClips, panel, prevId, nextId, postedToday,
       ? `${held} is editing this clip`
       : clip.readingProgress !== undefined
         ? "The clip is still being read"
-        : !draft.title.trim()
-          ? "Line 1 is empty"
-          : length > X_LIMIT
-            ? `${length - X_LIMIT} over X's limit`
-            : null;
+        : boxBlock(box.text);
   const anyDialog = rejecting || preview || studio || !!scheduleAt;
 
   const applyLine = useCallback(
     (raw: string, source: XvDraft["source"]) => {
-      const label = labelOf(draft.title) ?? (draft.title.trim() ? null : clip.channelLabel);
-      const title = applyLabel(applyPrefix(asLine(raw), prefixOf(draft.title, prefixes), prefixes), label);
-      onPatch({ title, source });
+      const label = labelOf(post.title) ?? (post.title.trim() ? null : clip.channelLabel);
+      const title = applyLabel(applyPrefix(asLine(raw), prefixOf(post.title, prefixes), prefixes), label);
+      patchPost({ title, source });
     },
-    [draft.title, clip.channelLabel, prefixes, onPatch],
+    [post.title, clip.channelLabel, prefixes, patchPost],
   );
   const pickTranscript = useCallback((line: XvTranscriptLine) => applyLine(line.text, { kind: "said", at: line.at }), [applyLine]);
 
@@ -365,11 +390,20 @@ function EditorBody({ clip, draft, navClips, panel, prevId, nextId, postedToday,
           <Box id="xv-editor-tweet-panel" component="section" aria-label="Tweet" sx={{ order: { xs: 2, lg: 0 }, flexShrink: 0, minWidth: 0, minHeight: 0, borderLeft: { lg: "1px solid" }, borderColor: "divider", backgroundColor: "background.paper", ...(rightFolded && foldedPanelSx) }}>
             <TweetPanel
               clip={clip}
-              draft={draft}
-              text={text}
-              length={length}
-              onPatch={onPatch}
-              onRevert={() => onPatch(suggestedDraft(clip))}
+              draft={post}
+              text={box.text}
+              nonce={box.nonce}
+              onTyped={takeTyping}
+              onSettle={settleBox}
+              warning={posted ? null : readBox(box.text).problem}
+              url={posted ? null : findUrl(text)}
+              readOnly={posted}
+              live={live}
+              onPatch={patchPost}
+              onRevert={() => {
+                const suggested = suggestedDraft(clip);
+                onPatch(toBoxDraft(suggested, draftBrand(suggested, clip)));
+              }}
               onReject={() => setRejecting(true)}
               rejectDisabled={sending || posted}
               onSave={() => {
@@ -385,7 +419,7 @@ function EditorBody({ clip, draft, navClips, panel, prevId, nextId, postedToday,
             <>
               <PanelResizeHandle panel={leftPanel} offset={EDITOR_PANELS.leftFixed + leftPanel.width} label="clip panel" controls="xv-editor-clip-panel" />
               {!rightPanel.collapsed && <PanelResizeHandle panel={rightPanel} offset={rightPanel.width} label="tweet panel" controls="xv-editor-tweet-panel" />}
-              <FoldedPanelStrip panel={rightPanel} label="tweet panel" title={`Tweet · ${length}/${X_LIMIT}`} controls="xv-editor-tweet-panel" />
+              <FoldedPanelStrip panel={rightPanel} label="tweet panel" title={`Tweet · ${length}/${XV_POST_MAX}`} controls="xv-editor-tweet-panel" />
             </>
           )}
         </Box>
@@ -444,8 +478,8 @@ function EditorBody({ clip, draft, navClips, panel, prevId, nextId, postedToday,
         platform="X"
         aspect={isVertical(clip) ? "9:16" : "16:9"}
         draftId={`xvideos-${clip.id}`}
-        story={{ id: clip.id, headline: draft.title || clip.fileName, media: [{ kind: "video", url: clip.src, fileName: clip.fileName, startAt: isVertical(clip) ? 0 : TV_LEAD_IN }] }}
-        title={draft.title || clip.fileName}
+        story={{ id: clip.id, headline: post.title || clip.fileName, media: [{ kind: "video", url: clip.src, fileName: clip.fileName, startAt: isVertical(clip) ? 0 : TV_LEAD_IN }] }}
+        title={post.title || clip.fileName}
         onClose={() => setStudio(false)}
       />
 

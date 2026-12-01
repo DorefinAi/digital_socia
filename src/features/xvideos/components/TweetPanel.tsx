@@ -1,20 +1,22 @@
 "use client";
 
-// The editor's Tweet panel, as on the X desk: the video's name, the post exactly as it is copied (line 1 is typed
-// here; the tag line follows the boxes below), the X-weighted counter, the channel label (sets the brand tag), hashtag
-// and mention checkboxes with #FINVideo always on, and Reject / Save draft / Schedule.
+// The editor's Tweet panel, as on the X desk: the video's name, the X desk's own post box (the heading and the tag
+// line in one, exactly as copied, with its X-weighted counter), the channel label (sets the brand tag), the X desk's
+// hashtag and mention pickers, and Reject / Save draft / Schedule.
 
 import React from "react";
-import { Alert, Box, Button, Checkbox, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, Button, Tooltip, Typography } from "@mui/material";
 import { Ban, CalendarClock, FileVideo, Save } from "lucide-react";
-import type { XvClip } from "../data/xVideosData";
-import { X_LIMIT } from "../../../components/Newsroom/BreakingDesk/socialText";
-import { draftBrand, type TagRow, type XvDraft } from "./deskState";
-import TagAdder from "./TagAdder";
-import { FIN_VIDEO_TAG, applyLabel, channelLabelsFor, labelOf } from "./xvTitle";
+import type { HandleSearchItem } from "@/lib/socia/types";
+import { XV_TAG_DIRECTORY, type XvClip } from "../data/xVideosData";
+import { TagPicker, fieldSx, type TagOption } from "../../../components/Newsroom/BreakingDesk/composerParts";
+import { PostTextBox } from "../../../components/Newsroom/BreakingDesk/PostTextBox";
+import type { TagSearchFn } from "../../../components/Newsroom/BreakingDesk/tagSearch";
+import type { TagRow, XvDraft } from "./deskState";
+import { XV_HASHTAGS_MAX, XV_MENTIONS_MAX, XV_POST_MAX, boxLength, withBrand } from "./xvBox";
+import { applyLabel, brandTagFor, channelLabelsFor, labelOf } from "./xvTitle";
 
 const sectSx = { display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: "0.6875rem", fontWeight: 700, letterSpacing: "0.05em", color: "text.secondary" } as const;
-const boxSx = { border: "1px solid", borderColor: "divider", borderRadius: "8px" } as const;
 const chipGroupSx = { display: "inline-flex", flexWrap: "wrap", gap: "2px", p: "3px", border: "1px solid", borderColor: "divider", borderRadius: "8px", backgroundColor: "background.paper", alignSelf: "flex-start", maxWidth: "100%" } as const;
 const footBtnSx = { minHeight: 36, minWidth: 0, px: 1.25, borderRadius: "12px", textTransform: "none", fontWeight: 600, fontSize: "0.8125rem", whiteSpace: "nowrap", borderColor: "divider", color: "text.primary", gap: 0.5 } as const;
 
@@ -33,23 +35,37 @@ function Chip({ on, onClick, children, label }: { on: boolean; onClick: () => vo
   );
 }
 
-function TagRowCheck({ value, on, locked, note, onToggle }: { value: string; on: boolean; locked?: boolean; note?: string; onToggle?: () => void }) {
-  return (
-    <Box component="label" sx={{ display: "flex", alignItems: "center", gap: 0.75, pl: 0.5, pr: 1.25, minHeight: 34, fontSize: "0.8125rem", fontWeight: 600, borderBottom: "1px solid", borderColor: "divider", cursor: locked ? "default" : "pointer" }}>
-      <Checkbox size="small" checked={on} disabled={locked} onChange={onToggle} sx={{ p: 0.5, color: "#555", "&.Mui-checked": { color: "#111" }, "&.Mui-disabled.Mui-checked": { color: "#111", opacity: 0.55 } }} />
-      <Box component="span" sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-        {value}
-      </Box>
-      {note && <Typography sx={{ fontSize: "0.6875rem", color: "text.secondary" }}>{note}</Typography>}
-    </Box>
-  );
-}
+const noRef = () => undefined;
+
+/** The demo has no server: its directory, searched like GET /handles?mode=prefix, from the start of the handle or a name */
+const demoSearch: TagSearchFn = (q, kind) => {
+  const prefix = kind === "mention" ? "@" : "#";
+  const term = q.toLowerCase();
+  const items: HandleSearchItem[] = XV_TAG_DIRECTORY.filter(
+    (e) => e.value.startsWith(prefix) && (e.value.slice(1).toLowerCase().startsWith(term) || e.name.toLowerCase().startsWith(term) || (e.nameHi ?? "").startsWith(q)),
+  )
+    .slice(0, 6)
+    .map((e) => ({ ...e, source: "directory" as const }));
+  return Promise.resolve({ items });
+};
+
+const optionsOf = (rows: TagRow[]): TagOption[] => rows.map((t) => ({ value: t.value, checked: t.on, reason: t.added ? "Added by editor" : "" }));
 
 interface TweetPanelProps {
   clip: XvClip;
   draft: XvDraft;
+  /** What the post box holds, and how many times the editor has put text in it (PostTextBox) */
   text: string;
-  length: number;
+  nonce: number;
+  onTyped: (text: string, nonce: number) => void;
+  onSettle: (text: string) => void;
+  /** Why the box's last line isn't tags, and a link found in the post */
+  warning: string | null;
+  url: string | null;
+  /** A posted clip shows what was posted */
+  readOnly: boolean;
+  /** The backend's data: tags are searched on the server */
+  live: boolean;
   onPatch: (patch: Partial<XvDraft>) => void;
   onRevert: () => void;
   onReject: () => void;
@@ -59,23 +75,25 @@ interface TweetPanelProps {
   onSchedule: (anchor: HTMLElement) => void;
 }
 
-export default function TweetPanel({ clip, draft, text, length, onPatch, onRevert, onReject, rejectDisabled, onSave, onSchedule }: TweetPanelProps) {
+export default function TweetPanel({ clip, draft, text, nonce, onTyped, onSettle, warning, url, readOnly, live, onPatch, onRevert, onReject, rejectDisabled, onSave, onSchedule }: TweetPanelProps) {
   const label = labelOf(draft.title);
-  const brand = draftBrand(draft, clip);
   const labels = channelLabelsFor(clip.district, clip.region ?? null, clip.channelLabel);
-  const tagLine = text.slice(draft.title.trim().length).trim();
-  const over = length > X_LIMIT;
-  const share = Math.min(100, (length / X_LIMIT) * 100);
-  const hashCount = 1 + (brand && draft.brandOn ? 1 : 0) + draft.hashtags.filter((t) => t.on).length;
-  const mentionCount = draft.mentions.filter((t) => t.on).length;
+  const search = live ? undefined : demoSearch;
 
-  const toggle = (key: "hashtags" | "mentions", value: string) => onPatch({ [key]: draft[key].map((t) => (t.value === value ? { ...t, on: !t.on } : t)) } as Partial<XvDraft>);
-  const addTag = (key: "hashtags" | "mentions", value: string) => {
-    const list: TagRow[] = draft[key];
-    const lower = value.toLowerCase();
-    if (lower === FIN_VIDEO_TAG.toLowerCase() || (brand && lower === brand.toLowerCase())) return;
-    const exists = list.find((t) => t.value.toLowerCase() === lower);
-    onPatch({ [key]: exists ? list.map((t) => (t === exists ? { ...t, on: true } : t)) : [...list, { value, on: true, added: true }] } as Partial<XvDraft>);
+  const pick = (key: "hashtags" | "mentions", options: TagOption[]) => {
+    const had = new Map(draft[key].map((t) => [t.value.toLowerCase(), t]));
+    const rows = options.map((o) => {
+      const before = had.get(o.value.toLowerCase());
+      const added = before ? !!before.added : true;
+      return { value: o.value, on: o.checked, ...(added ? { added: true } : {}) };
+    });
+    onPatch({ [key]: rows } as Partial<XvDraft>);
+  };
+  // The channel label sits at the end of the heading, and its brand tag changes with it
+  const setLabel = (next: string | null) => {
+    if (readOnly) return;
+    const title = applyLabel(draft.title, next);
+    onPatch({ title, hashtags: withBrand(draft.hashtags, brandTagFor(labelOf(title), clip.region ?? null)) });
   };
 
   return (
@@ -86,8 +104,8 @@ export default function TweetPanel({ clip, draft, text, length, onPatch, onRever
             Tweet
           </Typography>
           <Box sx={{ flex: 1 }} />
-          <Tooltip title="Back to the suggested line 1 and the clip's tags">
-            <Button size="small" onClick={onRevert} sx={{ minHeight: 28, minWidth: 0, textTransform: "none", fontSize: "0.75rem", color: "text.secondary" }}>
+          <Tooltip title="Back to the suggested heading and the clip's tags">
+            <Button size="small" onClick={onRevert} disabled={readOnly} sx={{ minHeight: 28, minWidth: 0, textTransform: "none", fontSize: "0.75rem", color: "text.secondary" }}>
               Revert
             </Button>
           </Tooltip>
@@ -113,32 +131,36 @@ export default function TweetPanel({ clip, draft, text, length, onPatch, onRever
             ))}
           </Alert>
         )}
-        <Box sx={{ ...boxSx, px: 1.5, py: 1.25, "&:focus-within": { borderColor: "text.primary" } }}>
-          <Box
-            component="textarea"
-            lang="hi"
-            aria-label="Line 1 of the tweet"
-            value={draft.title}
-            rows={3}
-            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onPatch({ title: e.target.value, source: draft.source.kind === "typed" ? draft.source : { kind: "typed" } })}
-            placeholder="Line 1: the headline, then | Rajasthan News"
-            sx={{ display: "block", width: "100%", resize: "vertical", minHeight: 64, border: 0, outline: 0, p: 0, background: "none", font: "inherit", fontSize: "0.875rem", lineHeight: 1.55, color: "text.primary" }}
-          />
-          <Typography lang="hi" aria-label="Tag line" sx={{ mt: 1.25, fontSize: "0.875rem", lineHeight: 1.55, color: "#1D9BF0", overflowWrap: "anywhere" }}>
-            {tagLine}
-          </Typography>
-        </Box>
         <Box>
-          <Box role="meter" aria-label="Characters used" aria-valuemin={0} aria-valuemax={X_LIMIT} aria-valuenow={length} sx={{ height: 4, borderRadius: 2, backgroundColor: "#E5E7EB", overflow: "hidden" }}>
-            <Box sx={{ height: "100%", width: `${share}%`, backgroundColor: over ? "error.main" : length >= 260 ? "warning.main" : "success.main" }} />
-          </Box>
-          <Box sx={{ display: "flex", gap: 1, mt: 0.75, alignItems: "flex-start" }}>
-            <Typography sx={{ flex: 1, fontSize: "0.75rem", color: "text.secondary" }}>This is the post exactly as it is copied. The video is attached on X.</Typography>
-            <Typography sx={{ fontSize: "0.8125rem", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: over ? "error.main" : "text.primary", whiteSpace: "nowrap" }}>
-              {length} / {X_LIMIT}
-            </Typography>
-          </Box>
-          {over && <Typography sx={{ mt: 0.25, fontSize: "0.75rem", color: "error.main" }}>{length - X_LIMIT} over X&apos;s limit. Shorten line 1 or untick a tag.</Typography>}
+          {/* The X desk's post box: the heading and the tag line in one, so Ctrl+A and copy take the whole post */}
+          <PostTextBox
+            value={text}
+            nonce={nonce}
+            onTyped={onTyped}
+            onSettle={onSettle}
+            count={boxLength}
+            watched={null}
+            limit={XV_POST_MAX}
+            isX={false}
+            rows={9}
+            inputRef={noRef}
+            label="Post text"
+            readOnly={readOnly}
+            sx={fieldSx}
+          />
+          <Typography sx={{ fontSize: "0.6875rem", color: "text.secondary", mt: 0.25 }}>
+            This is the post exactly as it is copied. Hashtags and mentions on its last line are the ones ticked below. The video is attached on X.
+          </Typography>
+          {warning && (
+            <Alert severity="warning" sx={{ mt: 1, py: 0, fontSize: "0.75rem", borderRadius: "8px" }}>
+              {warning}
+            </Alert>
+          )}
+          {url && (
+            <Alert severity="error" sx={{ mt: 1, py: 0, fontSize: "0.75rem", borderRadius: "8px" }}>
+              X posts can&apos;t carry links. Remove &ldquo;{url}&rdquo; to post.
+            </Alert>
+          )}
         </Box>
 
         <Box sx={sectSx}>
@@ -149,43 +171,17 @@ export default function TweetPanel({ clip, draft, text, length, onPatch, onRever
         </Box>
         <Box role="group" aria-label="Channel label" sx={chipGroupSx}>
           {labels.map((l) => (
-            <Chip key={l} on={label === l} onClick={() => onPatch({ title: applyLabel(draft.title, l) })}>
+            <Chip key={l} on={label === l} onClick={() => setLabel(l)}>
               {l}
             </Chip>
           ))}
-          <Chip on={!label} onClick={() => onPatch({ title: applyLabel(draft.title, null) })} label="No channel label">
+          <Chip on={!label} onClick={() => setLabel(null)} label="No channel label">
             none
           </Chip>
         </Box>
 
-        <Box sx={sectSx}>
-          <span>HASHTAGS</span>
-          <Box component="span" sx={{ fontWeight: 500, letterSpacing: 0 }}>
-            {hashCount} selected
-          </Box>
-        </Box>
-        <Box role="group" aria-label="Hashtags" sx={boxSx}>
-          <TagRowCheck value={FIN_VIDEO_TAG} on locked note="always" />
-          {brand && <TagRowCheck value={brand} on={draft.brandOn} note="brand" onToggle={() => onPatch({ brandOn: !draft.brandOn })} />}
-          {draft.hashtags.map((t) => (
-            <TagRowCheck key={t.value} value={t.value} on={t.on} note={t.added ? "added" : undefined} onToggle={() => toggle("hashtags", t.value)} />
-          ))}
-          <TagAdder prefix="#" label="Add hashtag" onAdd={(v) => addTag("hashtags", v)} />
-        </Box>
-
-        <Box sx={sectSx}>
-          <span>MENTIONS</span>
-          <Box component="span" sx={{ fontWeight: 500, letterSpacing: 0 }}>
-            {mentionCount} selected
-          </Box>
-        </Box>
-        <Box role="group" aria-label="Mentions" sx={boxSx}>
-          {draft.mentions.map((t) => (
-            <TagRowCheck key={t.value} value={t.value} on={t.on} note={t.added ? "added" : undefined} onToggle={() => toggle("mentions", t.value)} />
-          ))}
-          <TagAdder prefix="@" label="Add handle" onAdd={(v) => addTag("mentions", v)} />
-        </Box>
-
+        <TagPicker label="Hashtags" prefix="#" options={optionsOf(draft.hashtags)} max={XV_HASHTAGS_MAX} onChange={(o) => pick("hashtags", o)} disabled={readOnly} search={search} />
+        <TagPicker label="Mentions" prefix="@" options={optionsOf(draft.mentions)} max={XV_MENTIONS_MAX} onChange={(o) => pick("mentions", o)} disabled={readOnly} search={search} />
       </Box>
 
       <Box sx={{ borderTop: "1px solid", borderColor: "divider", px: 1.5, py: 1.25, display: "flex", gap: 0.75, flexWrap: "wrap" }}>
