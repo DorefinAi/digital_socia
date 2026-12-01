@@ -76,7 +76,8 @@ export function useXvActions(live: boolean, dispatch: Dispatch<DeskAction>, stat
           if (seq.current.get(id) === n) {
             dispatch({ type: "clip/failed", id });
             // Named: the editor may have moved on to another clip by now
-            const name = stateRef.current.clips.find((c) => c.id === id)?.fileName;
+            const { clips, parked } = stateRef.current;
+            const name = [clips, ...Object.values(parked)].flat().find((c) => c.id === id)?.fileName;
             showError(name ? `${name}: ${why}` : why);
             reload();
           }
