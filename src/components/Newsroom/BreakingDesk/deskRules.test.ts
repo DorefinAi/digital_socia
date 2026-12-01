@@ -3,7 +3,7 @@
 //   node --import ./src/components/Newsroom/BreakingDesk/video/timeline/__checks__/resolve-ts.mjs --test src/components/Newsroom/BreakingDesk/deskRules.test.ts
 import { describe, it, test } from "node:test";
 import assert from "node:assert/strict";
-import { afterPostOrder, storiesAbove, storyJustAbove, tabTarget, pattiNumber, adjacentStory, advanceCandidates, afterPost, ftpCopyText, sameTab, ageTone, counterTone, dayChipLabel, dayKey, dayPriorityCounts, freeForAdvance, isDayKey, istDay, steppedTextSize, storyAfterPosted, textSizePreset, workableOrder, postedDayQuery, FEED_TAGS, isJnsStory, storyTagLabels } from "./deskRules";
+import { afterPostOrder, storiesAbove, storyJustAbove, tabTarget, pattiNumber, adjacentStory, advanceCandidates, afterPost, ftpCopyText, sameTab, ageTone, counterTone, dayChipLabel, dayKey, dayPriorityCounts, freeForAdvance, isDayKey, istDay, steppedTextSize, storyAfterPosted, textSizePreset, workableOrder, postedDayQuery, FEED_TAGS, isJnsStory } from "./deskRules";
 
 const now = Date.parse("2026-11-11T07:13:00Z");
 const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -345,14 +345,4 @@ test("a JNS story is one whose file name carries JNS (the feed's watermark)", ()
   assert.equal(isJnsStory({}), false);
   assert.equal(isJnsStory(null), false);
   assert.equal(isJnsStory(undefined), false);
-});
-
-test("the file's tags the desk shows: the server's labels, else every tag but FLASH and BLAST (owner, 1 Dec 2026)", () => {
-  assert.deepEqual(storyTagLabels({ other: ["JNS", "FLASH"], labels: ["JNS"] }), ["JNS"]);
-  // A new tag the server shows (breaking-formats.json) comes through with no desk change
-  assert.deepEqual(storyTagLabels({ other: ["NEWDESK"], labels: ["NEWDESK"] }), ["NEWDESK"]);
-  // Stories stored before labels existed
-  assert.deepEqual(storyTagLabels({ other: ["NWS", "FLASH", "BLAST", "FASH", "CM"] }), ["NWS", "CM"]);
-  assert.deepEqual(storyTagLabels(null), []);
-  assert.deepEqual(storyTagLabels({}), []);
 });

@@ -15,12 +15,6 @@ export const FEED_TAGS = ["big_breaking"] as const;
  */
 export const isJnsStory = (tags: { other?: readonly string[] | null } | null | undefined): boolean => !!tags?.other?.includes("JNS");
 
-/** Tags the desk never shows (owner, 1 Dec 2026: "Ignore FLASH and BLAST"), for stories stored before the server sent `labels` */
-export const HIDDEN_TAGS: readonly string[] = ["FLASH", "FASH", "BLAST"];
-/** The file's tags the desk shows: the server's `labels` (breaking-formats.json decides), else `other` without the hidden ones */
-export const storyTagLabels = (tags: { other?: readonly string[] | null; labels?: readonly string[] | null } | null | undefined): string[] =>
-  [...(tags?.labels ?? (tags?.other ?? []).filter((t) => !HIDDEN_TAGS.includes(t)))];
-
 // The desk works on India time whatever the browser's zone says: the server's ?day= is an IST day
 const IST_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
 

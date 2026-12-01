@@ -17,8 +17,7 @@ import StoryThumb, { THUMB_ROOT_ATTR } from "./live/StoryThumb";
 import { canCorrect, editedLabel, needsCheckDescription } from "./live/correction";
 import { RowPresence, RowPresenceSpace } from "./live/Presence";
 import { placeLine, reporterWithDistrict } from "./reporterLabel";
-import { FEED_TAGS, isJnsStory, pattiNumber, storyTagLabels, tabTarget } from "./deskRules";
-import { TagLabels } from "./phase1/badges";
+import { FEED_TAGS, isJnsStory, pattiNumber, tabTarget } from "./deskRules";
 import { PAGE_SIZE } from "./phase1/paging";
 import { feedRowsShown } from "./feedRows";
 
@@ -101,10 +100,8 @@ const FtpRow = React.memo(function FtpRow({ n, platform, list, current, status, 
   // "BHANWAR (Rajsamand)" and "Rajsamand · रेलमगरा", as on the desk's rows
   const reporter = reporterWithDistrict(live?.reporter, live?.district);
   const place = live ? placeLine(live.district, live.town) : "";
-  // A JNS file (JNS in its name): the row purple and "JNS" bold in its bottom-right corner (owner, 29 Nov 2026); the
-  // file's other tags (NWS, CM, NAT…: all but FLASH and BLAST) beside it in the same small bold, no colour (1 Dec 2026)
+  // A JNS file (JNS in its name): a large faint "JNS" behind the row's bottom-right, so the desk spots it at a glance
   const jns = isJnsStory(live?.tags);
-  const labels = storyTagLabels(live?.tags);
   return (
     <Box
       component={pickable ? "button" : "div"}
@@ -136,6 +133,18 @@ const FtpRow = React.memo(function FtpRow({ n, platform, list, current, status, 
         ...(highlighted ? freshHighlightSx : {}),
       }}
     >
+      {jns && (
+        <Box
+          component="span"
+          aria-hidden
+          data-testid="jns-watermark"
+          // Bold, the reporter name's size, in the row's bottom-right corner (owner, 29 Nov 2026); a paper backing so a
+          // long place line running under it stays clean
+          sx={{ position: "absolute", right: 8, bottom: 7, px: 0.5, borderRadius: "3px", backgroundColor: "background.paper", fontSize: "0.625rem", fontWeight: 800, lineHeight: 1.4, letterSpacing: "0.04em", color: (t) => (t.palette.mode === "dark" ? "#ce93d8" : "#6a1b9a"), pointerEvents: "none", userSelect: "none" }}
+        >
+          JNS
+        </Box>
+      )}
       <Box sx={{ position: "relative", width: 52, height: 38, borderRadius: "4px", overflow: "hidden", backgroundColor: "#111" }}>
         {platform === "X (Twitter)" ? (
           <StoryThumb item={n} boxW={52} boxH={38} org={org} own={own} />
@@ -161,9 +170,9 @@ const FtpRow = React.memo(function FtpRow({ n, platform, list, current, status, 
               {TAG_TINT[tag].label}
             </Box>
           )}
-          {labels.length > 0 && (
+          {jns && (
             <Box component="span" sx={srOnly}>
-              {labels.join(", ")}
+              JNS
             </Box>
           )}
           {fresh && <Box component="span" sx={{ px: 0.5, borderRadius: "3px", backgroundColor: "success.main", color: "#fff", fontWeight: 700 }}>NEW</Box>}
@@ -208,15 +217,9 @@ const FtpRow = React.memo(function FtpRow({ n, platform, list, current, status, 
           )}
         </Box>
       </Box>
-      {(labels.length > 0 || posted) && (
-        // One group in the row's bottom-right corner: the tags, then Posted, side by side (a posted JNS row keeps its JNS)
-        <Box component="span" sx={{ position: "absolute", right: 6, bottom: 5, display: "flex", alignItems: "center", gap: 0.5, pointerEvents: "none" }}>
-          <TagLabels labels={labels} paper />
-          {posted && (
-            <Box component="span" sx={{ px: 0.6, borderRadius: "4px", backgroundColor: "success.main", color: "#fff", fontSize: "0.5625rem", fontWeight: 800, lineHeight: 1.6, letterSpacing: "0.02em", pointerEvents: "auto" }}>
-              {editing ? <CircularProgress size={8} color="inherit" /> : "Posted"}
-            </Box>
-          )}
+      {posted && (
+        <Box component="span" sx={{ position: "absolute", right: 6, bottom: 5, px: 0.6, borderRadius: "4px", backgroundColor: "success.main", color: "#fff", fontSize: "0.5625rem", fontWeight: 800, lineHeight: 1.6, letterSpacing: "0.02em" }}>
+          {editing ? <CircularProgress size={8} color="inherit" /> : "Posted"}
         </Box>
       )}
       {editable && (
