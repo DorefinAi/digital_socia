@@ -69,6 +69,8 @@ const NEEDS_CHECK_LABEL: Record<string, string> = {
   no_city: "No city tag, pick one",
   national_story: "National story",
   odd_format: "Check format",
+  town_ambiguous: "Town name unclear, check",
+  city_added: "City added after first post",
 };
 
 /** What a needs-check reason means, in the desk's words */
@@ -86,6 +88,8 @@ const NEEDS_CHECK_HINT: Record<string, string> = {
   place_conflict: "The headline's #District tag and the place line name different districts. The post uses the headline's tag; check which is right.",
   no_city: "The story names no place, so no city hashtag was added. Pick one of the offered places (one click) or add your own.",
   odd_format: "The headline does not look like one: it is only a place, a code like RAJEEV_BIG, or part of the file name. The file may be in a new format; check the post against Story from FTP.",
+  town_ambiguous: "The place line names a town that is also a bigger place elsewhere (for example Raipur, Chhattisgarh), and nothing in the story says it is Rajasthan's, so no district was taken. Pick the right place (one click) or add your own.",
+  city_added: "This is a re-save of a story already posted: the first save had no place line, so the first post went out without a city. This version has it. Post it only if the missing city matters.",
   national_story: "A story from outside Rajasthan: it goes out as #FirstIndiaNews and no Rajasthan city is added. Add the state or place tag offered (one click) if it fits.",
 };
 
