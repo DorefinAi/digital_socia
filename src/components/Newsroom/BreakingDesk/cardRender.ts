@@ -2,7 +2,7 @@ import { BreakingTag, CardLayout, CardTextLayer, CardTextStyle, MediaAdjust, Tex
 import { CHANNEL } from "@/constants";
 import { ORG_CARD_FONT, fontById, nearestWeight, orgCardFontFor, orgFace, orgNoShadow } from "./templateFonts";
 import { CARD_LINE } from "./live/cardFit";
-import { lastLineWidth } from "./live/lastLine";
+import { hyphenPieces, lastLineWidth } from "./live/lastLine";
 
 export type TemplateFormat = "x" | "ig_post" | "ig_reel";
 
@@ -96,7 +96,8 @@ interface Run {
   hi: boolean;
   w: number;
 }
-type Word = Run[];
+/** `glued`: a piece of a hyphen-broken word (lastLine.hyphenPieces), drawn right after the piece before it, no space */
+type Word = Run[] & { glued?: boolean };
 interface Line {
   words: Word[];
   w: number;
@@ -133,16 +134,40 @@ function parseRich(text: string): Word[][] {
   return paragraphs;
 }
 
+/** A word as it wraps: itself, or, when wider than `maxWidth` and hyphenated, its pieces after each hyphen (hi runs kept) */
+function splitWide(ctx: CanvasRenderingContext2D, word: Word, maxWidth: number): Word[] {
+  const text = word.map((run) => run.text).join("");
+  const width = word.reduce((sum, run) => sum + run.w, 0);
+  if (hyphenPieces(text, width, maxWidth).length < 2) return [word];
+  const out: Word[] = [];
+  let piece: Word = [];
+  for (const run of word) {
+    for (const part of run.text.split(/(?<=-)/)) {
+      if (!part) continue;
+      piece.push({ text: part, hi: run.hi, w: ctx.measureText(part).width });
+      if (part.endsWith("-")) {
+        out.push(piece);
+        piece = [];
+      }
+    }
+  }
+  if (piece.length) out.push(piece);
+  out.forEach((p, i) => (p.glued = i > 0));
+  return out;
+}
+
 function layoutLines(ctx: CanvasRenderingContext2D, paragraphs: Word[][], maxWidth: number, space: number): Line[] {
   const lines: Line[] = [];
   for (const paragraph of paragraphs) {
     let line: Line = { words: [], w: 0 };
     for (const word of paragraph) word.forEach((run) => (run.w = ctx.measureText(run.text).width));
+    // Owner, 24 Dec 2026: a word wider than the column breaks after its hyphens (as orgCanvas sizes it and backgroundCard wraps it)
+    const words = paragraph.flatMap((word) => splitWide(ctx, word, maxWidth));
     // Owner, 27 Nov 2026: never a last line of one or two words; the column narrows a little when that gives it three
-    const wrapAt = lastLineWidth(paragraph.map((word) => word.reduce((sum, run) => sum + run.w, 0)), space, maxWidth);
-    for (const word of paragraph) {
+    const wrapAt = lastLineWidth(words.map((word) => word.reduce((sum, run) => sum + run.w, 0)), space, maxWidth, words.map((word) => !!word.glued));
+    for (const word of words) {
       const width = word.reduce((sum, run) => sum + run.w, 0);
-      const next = line.w + (line.words.length ? space : 0) + width;
+      const next = line.w + (line.words.length && !word.glued ? space : 0) + width;
       if (line.words.length && next > wrapAt) {
         lines.push(line);
         line = { words: [word], w: width };
@@ -306,7 +331,7 @@ export function drawTextBlock(ctx: CanvasRenderingContext2D, spec: TextBlockSpec
     const startX = blockX + inset.l + (s.align === "center" ? (innerBlockW - line.w) / 2 : s.align === "right" ? innerBlockW - line.w : 0);
     let x = startX;
     line.words.forEach((word, wi) => {
-      if (wi) x += space;
+      if (wi && !word.glued) x += space;
       for (const full of word) {
         if (typed <= 0) break;
         const run = typed >= full.text.length ? full : { ...full, text: sliceGraphemes(full.text, typed) };

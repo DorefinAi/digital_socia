@@ -15,7 +15,7 @@ import { fontsReady, istDate, loadImage } from "./backgroundCard";
 import { cardBodyText } from "../cardWords";
 import { CARD_GAP_LINES, CARD_LINE, LEGACY_CARD_LINE, type PxRect, V3_CARD_HANG_TOP, V3_CARD_LINE, cardBlockTop, cardTextArea, largestFit, legacyTextArea } from "./cardFit";
 import { DATE_STROKE, fitDate } from "./cardDate";
-import { lastLineWidth, wrapCounts } from "./lastLine";
+import { hyphenPieces, lastLineWidth, wrapCounts } from "./lastLine";
 import type { BoxHandle } from "../ResizeFrame";
 import { textResizeKind } from "../textResize";
 
@@ -183,9 +183,12 @@ function lineCount(ctx: CanvasRenderingContext2D, text: string, width: number): 
       continue;
     }
     const space = wordWidth(ctx, " ");
-    // The card's own wrapping, its last-line rule included (lastLine.ts): never a last line of one or two words
-    const sizes = words.map((word) => wordWidth(ctx, word));
-    count += wrapCounts(sizes, space, lastLineWidth(sizes, space, width)).length;
+    // The card's own wrapping, its last-line rule included (lastLine.ts): never a last line of one or two words. A word
+    // wider than the column breaks after its hyphens, as the card draws it (hyphenPieces)
+    const pieces = words.flatMap((word) => hyphenPieces(word, wordWidth(ctx, word), width).map((t, i) => ({ t, glued: i > 0 })));
+    const sizes = pieces.map((p) => wordWidth(ctx, p.t));
+    const glued = pieces.map((p) => p.glued);
+    count += wrapCounts(sizes, space, lastLineWidth(sizes, space, width, glued), glued).length;
   }
   return count;
 }

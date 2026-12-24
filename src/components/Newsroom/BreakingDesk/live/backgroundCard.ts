@@ -10,7 +10,7 @@ import { cardBodyText } from "../cardWords";
 import { REGULAR_TEMPLATE_SLUG } from "./orgDefault";
 import { CARD_GAP_LINES, CARD_LINE, type PxRect, cardBlockTop, cardTextArea, largestFit } from "./cardFit";
 import { dateStrokePx, fitDate } from "./cardDate";
-import { lastLineWidth } from "./lastLine";
+import { hyphenPieces, lastLineWidth } from "./lastLine";
 import { cardJpeg, fitCard } from "./cardImage";
 import { isTainted } from "./rgbPng";
 
@@ -105,18 +105,21 @@ const graphemes = (text: string): string[] =>
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split(/\n+/)) {
-    const words = paragraph.split(/\s+/).filter(Boolean);
+    // A word wider than the column breaks after its hyphens (lastLine.hyphenPieces, as cardRender.ts and orgCanvas.ts)
+    const words = paragraph.split(/\s+/).filter(Boolean)
+      .flatMap((word) => hyphenPieces(word, ctx.measureText(word).width, maxWidth).map((t, i) => ({ t, glued: i > 0 })));
     // Widths add up word by word, as cardRender.ts lays out the editor's card, so both break lines alike
     const space = ctx.measureText(" ").width;
     // The card's last-line rule (lastLine.ts, as cardRender.ts): never a last line of one or two words
-    const wrapAt = lastLineWidth(words.map((word) => ctx.measureText(word).width), space, maxWidth);
+    const wrapAt = lastLineWidth(words.map((p) => ctx.measureText(p.t).width), space, maxWidth, words.map((p) => p.glued));
     let line = "";
     let lineW = 0;
-    for (const word of words) {
+    for (const { t: word, glued } of words) {
       const w = ctx.measureText(word).width;
-      const nextW = line ? lineW + space + w : w;
+      const gap = glued ? "" : " ";
+      const nextW = line ? lineW + (glued ? 0 : space) + w : w;
       if (nextW <= wrapAt) {
-        line = line ? `${line} ${word}` : word;
+        line = line ? `${line}${gap}${word}` : word;
         lineW = nextW;
         continue;
       }

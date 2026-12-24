@@ -1,7 +1,7 @@
 // The card's last-line rule (owner, 27 Nov 2026): never a last line of one or two words. Run with npm test.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LAST_LINE_MIN_WIDTH, LAST_LINE_MIN_WORDS, lastLineWidth, wrapCounts } from "./lastLine";
+import { LAST_LINE_MIN_WIDTH, LAST_LINE_MIN_WORDS, hyphenPieces, lastLineWidth, wrapCounts } from "./lastLine";
 
 const SPACE = 10;
 const words = (n: number, w = 50) => Array.from({ length: n }, () => w);
@@ -35,4 +35,21 @@ test("a block that cannot be fixed within 85% stays as it was", () => {
 test("never narrows past a word wider than the column", () => {
   const wide = [330, 50, 50, 50, 50, 50, 50, 50];
   assert.equal(lastLineWidth(wide, SPACE, 340), 340);
+});
+
+// Owner, 24 Dec 2026: the PWD card (तखतगढ़) carried "चाणौद-भाचुण्दा-…-सुमेरपुर" as one word wider than the column
+test("a word wider than the column breaks after its hyphens; any other word stays whole", () => {
+  assert.deepEqual(hyphenPieces("चाणौद-भाचुण्दा-पावा", 500, 300), ["चाणौद-", "भाचुण्दा-", "पावा"]);
+  assert.deepEqual(hyphenPieces("चाणौद-भाचुण्दा-पावा", 200, 300), ["चाणौद-भाचुण्दा-पावा"]); // fits: whole
+  assert.deepEqual(hyphenPieces("डीडवाना", 500, 300), ["डीडवाना"]); // no hyphen: whole, as before
+  assert.deepEqual(hyphenPieces("a-", 500, 300), ["a-"]);
+});
+
+test("glued pieces join with no space and wrap like words", () => {
+  // 100 + 10 + 120 + 0 + 120 = 350 > 340: the glued piece goes down; without glue the space is counted
+  assert.deepEqual(wrapCounts([100, 120, 110], SPACE, 340, [false, false, true]), [3]); // 100+10+120+110 = 340
+  assert.deepEqual(wrapCounts([100, 120, 115], SPACE, 340, [false, false, true]), [2, 1]);
+  assert.deepEqual(wrapCounts([100, 120, 110], SPACE, 340), [2, 1]); // 350 with the space
+  // A paragraph with a broken word wraps at the full width (no last-line narrowing)
+  assert.equal(lastLineWidth(words(7), SPACE, 340, [false, false, false, false, false, false, true]), 340);
 });
